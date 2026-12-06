@@ -5,8 +5,8 @@ import { UiText } from "../../shared/i18n/UiText";
 
 type RoleAssignmentBody = {
   role_id: number;
-  scope_type: "global" | "directorate";
-  directorate_id: number | null;
+  scope_type: "directorate";
+  directorate_id: number;
 };
 
 export function EmployeeRoleAssignmentDialog({
@@ -40,7 +40,6 @@ export function EmployeeRoleAssignmentDialog({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [roleId, setRoleId] = useState("");
-  const [scopeType, setScopeType] = useState<"global" | "directorate">("directorate");
   const [directorateId, setDirectorateId] = useState(
     employee.directorate_id ? String(employee.directorate_id) : "",
   );
@@ -53,11 +52,11 @@ export function EmployeeRoleAssignmentDialog({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!roleId || (scopeType === "directorate" && !directorateId)) return;
+    if (!roleId || !directorateId) return;
     onAssign({
       role_id: Number(roleId),
-      scope_type: scopeType,
-      directorate_id: scopeType === "global" ? null : Number(directorateId),
+      scope_type: "directorate",
+      directorate_id: Number(directorateId),
     });
   }
 
@@ -202,40 +201,23 @@ export function EmployeeRoleAssignmentDialog({
             </label>
           )}
           <label>
-            {tText("نطاق الإسناد")}
+            {tText("المديرية")}
             <span className="employee-select-wrap">
               <select
-                value={scopeType}
-                onChange={(event) =>
-                  setScopeType(event.target.value as "global" | "directorate")
-                }
+                required
+                value={directorateId}
+                onChange={(event) => setDirectorateId(event.target.value)}
               >
-                <option value="directorate">{tText("مديرية محددة")}</option>
-                <option value="global">{tText("عام")}</option>
+                <option value="">{tText("اختر مديرية")}</option>
+                {directorates.map((directorate) => (
+                  <option key={directorate.id} value={directorate.id}>
+                    {directorate.hierarchy_path ?? directorate.name}
+                  </option>
+                ))}
               </select>
               <ChevronDown size={15} />
             </span>
           </label>
-          {scopeType === "directorate" && (
-            <label>
-              {tText("المديرية")}
-              <span className="employee-select-wrap">
-                <select
-                  required
-                  value={directorateId}
-                  onChange={(event) => setDirectorateId(event.target.value)}
-                >
-                  <option value="">{tText("اختر مديرية")}</option>
-                  {directorates.map((directorate) => (
-                    <option key={directorate.id} value={directorate.id}>
-                      {directorate.hierarchy_path ?? directorate.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={15} />
-              </span>
-            </label>
-          )}
           <div className="employee-scope-hint">
             <Shield size={14} />
             <span>{tText("سيظهر النطاق بوضوح مع الدور بعد الإسناد.")}</span>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../shared/api/client";
+import { useResource } from "../../shared/api/hooks";
 import type { AuditEvent, Page } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
 import { UiText } from "../../shared/i18n/UiText";
@@ -11,6 +12,7 @@ export function AuditAdmin() {
   const [page, setPage] = useState(1);
   const [action, setAction] = useState("");
   const [entity, setEntity] = useState("");
+  const entityTypes = useResource<string[]>("/admin/audit-events/entity-types", lang);
   const params = new URLSearchParams({ page: String(page), page_size: "25" });
   if (action) params.set("action", action);
   if (entity) params.set("entity_type", entity);
@@ -40,14 +42,17 @@ export function AuditAdmin() {
         </label>
         <label className="field-label">
           {tText("نوع الكيان")}
-          <input
+          <select
             className="field"
             value={entity}
             onChange={(event) => {
               setPage(1);
               setEntity(event.target.value);
             }}
-          />
+          >
+            <option value="">{tText("كل أنواع الكيانات")}</option>
+            {entityTypes.data?.map((type) => <option key={type} value={type}>{type}</option>)}
+          </select>
         </label>
       </div>
       {audit.isLoading ? (

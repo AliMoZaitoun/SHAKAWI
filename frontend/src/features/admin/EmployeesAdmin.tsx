@@ -31,6 +31,7 @@ const blankEmployee: EmployeeDraft = {
   username: "",
   password: "",
   directorate_id: "",
+  role_id: "",
   is_active: true,
 };
 
@@ -46,10 +47,12 @@ export function EmployeesAdmin() {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [directorateFilter, setDirectorateFilter] = useState("all");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const assignable = useResource<{ id: number; name: string }[]>("/admin/employees/roles", lang);
   const employees = useQuery({
-    queryKey: ["admin-employees", page, lang],
+    queryKey: ["admin-employees", page, lang, query, statusFilter, directorateFilter, roleFilter],
     queryFn: () =>
-      api<Page<Employee>>(`/admin/employees?page=${page}&page_size=${PAGE_SIZE}`, {
+      api<Page<Employee>>(`/admin/employees?page=${page}&page_size=${PAGE_SIZE}${query.trim() ? `&q=${encodeURIComponent(query.trim())}` : ""}${statusFilter !== "all" ? `&is_active=${statusFilter === "active"}` : ""}${directorateFilter !== "all" ? `&directorate_id=${directorateFilter}` : ""}${roleFilter !== "all" ? `&role_id=${roleFilter}` : ""}`, {
         language: lang,
       }),
     retry: false,
@@ -133,6 +136,7 @@ export function EmployeesAdmin() {
             username: employee.username,
             password: "",
             directorate_id: employee.directorate_id ? String(employee.directorate_id) : "",
+            role_id: employee.role_assignments.length === 1 ? String(employee.role_assignments[0].role_id) : "",
             is_active: employee.is_active,
           }
         : { ...blankEmployee },
@@ -453,6 +457,7 @@ export function EmployeesAdmin() {
           form={form}
           editing={editing}
           directorates={manageableDirectorates}
+          roles={assignable.data ?? []}
           requireDirectorate={!canManageGlobally}
           busy={save.busy}
           setForm={setForm}

@@ -1,4 +1,5 @@
 """React-facing administrative contracts, separate from legacy citizen DTOs."""
+from datetime import datetime, timezone
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -32,6 +33,14 @@ class DirectorateInput(CleanInput):
     location: str = Field(default="", max_length=500)
     is_active: bool = True
     parent_id: int | None = Field(default=None, gt=0)
+    access_expires_at: datetime | None = None
+
+    @field_validator("access_expires_at")
+    @classmethod
+    def expiry_is_utc(cls, value):
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc) if value is not None else None
 
 
 class AssignmentInput(CleanInput):
@@ -48,6 +57,7 @@ class EmployeeInput(CleanInput):
     username: str = Field(min_length=2, max_length=50, pattern=r"^[a-zA-Z0-9_.-]+$")
     password: str = Field(min_length=12, max_length=256)
     directorate_id: int | None = Field(default=None, gt=0)
+    role_id: int | None = Field(default=None, gt=0)
 
     @field_validator("first_name", "last_name")
     @classmethod
@@ -64,6 +74,8 @@ class EmployeeUpdate(CleanInput):
     email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     directorate_id: int | None = Field(default=None, gt=0)
     is_active: bool
+    role_id: int | None = Field(default=None, gt=0)
+    confirm_legacy_role_change: bool = False
 
     @field_validator("first_name", "last_name")
     @classmethod

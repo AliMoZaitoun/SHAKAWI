@@ -11,8 +11,9 @@ import { ComplaintPrintPreview } from "../employee/complaint-print/ComplaintPrin
 
 export function TrackPage() {
   const { tText } = useI18n();
-  const [code, setCode] = useState("");
-  const [active, setActive] = useState("");
+  const initial = new URLSearchParams(window.location.search).get("code")?.trim() ?? "";
+  const [code, setCode] = useState(initial);
+  const [active, setActive] = useState(initial);
   const query = useQuery({
     queryKey: ["track", active],
     queryFn: () => api<Complaint>(`/complaints/track/${encodeURIComponent(active)}`),
@@ -141,12 +142,12 @@ function TrackCard({ complaint }: { complaint: Complaint }) {
         <div className="status info" style={{ marginTop: 12 }}>
           {complaint.complaint_type.description && <p>{complaint.complaint_type.description}</p>}
           <b>{tText("المدة التقديرية")}: </b>
-          {complaint.complaint_type.code === "other"
+          {complaint.complaint_type.is_system
             ? tText("لا توجد مهلة تقديرية لهذا النوع.")
             : complaint.complaint_type.sla_duration_minutes
               ? formatDuration(complaint.complaint_type.sla_duration_minutes, lang)
               : tText("لم تُحدد المدة لهذا النوع بعد.")}
-          {complaint.complaint_type.code !== "other" &&
+          {!complaint.complaint_type.is_system &&
             complaint.complaint_type.sla_duration_minutes && (
               <small className="muted" style={{ display: "block" }}>
                 {tText("مدة متواصلة من وقت تقديم الشكوى، وليست أيام دوام.")}

@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useI18n } from "../shared/i18n/I18n";
+import { LanguageSelector } from "../shared/i18n/LanguageSelector";
 import { api } from "../shared/api/client";
 import { useSession } from "../shared/api/hooks";
 import { hasGlobalPermission, hasPermission } from "../features/employee/permissions";
@@ -39,7 +40,7 @@ function EmployeeNavLink({
 }
 
 export function EmployeeShell() {
-  const { lang, setLang, tText } = useI18n();
+  const { lang, tText } = useI18n();
   const session = useSession();
 
   return (
@@ -57,17 +58,7 @@ export function EmployeeShell() {
                   <small>{lang === "ar" ? "بوابة الموظفين" : "Staff portal"}</small>
                 </span>
               </Link>
-              <button
-                className="btn ghost"
-                type="button"
-                onClick={() => setLang(lang === "ar" ? "en" : "ar")}
-                aria-label={
-                  lang === "ar" ? "Switch language to English" : "تغيير اللغة إلى العربية"
-                }
-              >
-                <Languages size={16} />
-                {lang === "ar" ? "English" : "العربية"}
-              </button>
+              <LanguageSelector className="employee-language-switch" />
             </div>
           </div>
         </header>
@@ -97,34 +88,28 @@ export function EmployeeShell() {
                   />
                 )}
                 <EmployeeNavLink to="/employee/account" label={tText("الحساب")} icon={UserRound} />
-                {hasGlobalPermission(session.data, "directorates.manage") && (
+                {hasPermission(session.data, "directorates.manage") && (
                   <EmployeeNavLink
                     to="/employee/admin/directorates"
                     label={tText("المديريات")}
                     icon={Building2}
                   />
                 )}
-                {hasGlobalPermission(session.data, "complaint_types.manage") && (
+                {hasPermission(session.data, "complaint_types.manage") && (
                   <EmployeeNavLink
                     to="/employee/admin/complaint-types"
                     label={tText("أنواع الشكاوى")}
                     icon={Tags}
                   />
                 )}
-                {hasGlobalPermission(session.data, "files.manage") && (
+                {hasPermission(session.data, "authority.settings.manage") && (
                   <EmployeeNavLink
-                    to="/employee/admin/settings/files"
-                    label={tText("حدود الملفات والاحتفاظ")}
+                    to="/employee/admin/authority-settings"
+                    label={tText("الإعدادات")}
                     icon={Settings2}
                   />
                 )}
-                {hasGlobalPermission(session.data, "branding.manage") && (
-                  <EmployeeNavLink
-                    to="/employee/admin/settings/branding"
-                    label={tText("هوية الموقع")}
-                    icon={Settings2}
-                  />
-                )}
+                <EmployeeNavLink to="/employee/help" label="دليل الاستخدام" icon={MessageSquareText} />
                 {hasPermission(session.data, "employees.manage") && (
                   <EmployeeNavLink
                     to="/employee/admin/employees"
@@ -143,11 +128,6 @@ export function EmployeeShell() {
                       to="/employee/admin/languages"
                       label={tText("اللغات")}
                       icon={Languages}
-                    />
-                    <EmployeeNavLink
-                      to="/employee/admin/translations"
-                      label={tText("الترجمات")}
-                      icon={MessageSquareText}
                     />
                   </>
                 )}

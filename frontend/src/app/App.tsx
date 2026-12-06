@@ -1,10 +1,11 @@
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { I18nProvider, useI18n } from "../shared/i18n/I18n";
 import { Shell } from "../layouts/Shell";
 import { EmployeeShell } from "../layouts/EmployeeShell";
 import { AccessPage } from "../features/citizen/AccessPage";
 import { HomePage } from "../features/citizen/HomePage";
 import { NewComplaintPage } from "../features/citizen/NewComplaintPage";
+import { MyComplaintsPage } from "../features/citizen/MyComplaintsPage";
 import { PublicDetailPage } from "../features/citizen/PublicDetailPage";
 import { PublicPage } from "../features/citizen/PublicPage";
 import { TrackPage } from "../features/citizen/TrackPage";
@@ -16,13 +17,14 @@ import { Statistics } from "../features/employee/Statistics";
 import { AuditAdmin } from "../features/admin/AuditAdmin";
 import { DirectoratesAdmin } from "../features/admin/DirectoratesAdmin";
 import { EmployeesAdmin } from "../features/admin/EmployeesAdmin";
-import { LanguagesAdmin } from "../features/admin/LanguagesAdmin";
 import { RolesAdmin } from "../features/admin/RolesAdmin";
 import { TranslationsAdmin } from "../features/admin/TranslationsAdmin";
 import { ComplaintToolsPage } from "../features/employee/EvidenceDesk";
 import { ComplaintTypesAdmin } from "../features/admin/ComplaintTypesAdmin";
 import { FileSettingsAdmin } from "../features/admin/FileSettingsAdmin";
 import { BrandingSettings } from "../features/admin/brand-settings/BrandingSettings";
+import { AuthoritySettingsPage } from "../features/admin/AuthoritySettingsPage";
+import { HelpPage } from "../features/employee/HelpPage";
 import { BrandingRuntime } from "../shared/branding/Branding";
 
 function NotFound() {
@@ -38,6 +40,12 @@ function NotFound() {
     </section>
   );
 }
+
+function AuthorityRedirect() {
+  const { authorityId } = useParams();
+  return <Navigate to={authorityId ? `/?authority_id=${encodeURIComponent(authorityId)}` : "/"} replace />;
+}
+
 export default function App() {
   return (
     <I18nProvider>
@@ -45,7 +53,9 @@ export default function App() {
       <Routes>
         <Route element={<Shell />}>
           <Route index element={<HomePage />} />
+          <Route path="/authority/:authorityId" element={<AuthorityRedirect />} />
           <Route path="/complaints/new" element={<NewComplaintPage />} />
+          <Route path="/complaints/mine" element={<MyComplaintsPage />} />
           <Route path="/track" element={<TrackPage />} />
           <Route path="/public" element={<PublicPage />} />
           <Route path="/public/:id" element={<PublicDetailPage />} />
@@ -65,9 +75,11 @@ export default function App() {
           <Route path="/employee/admin/settings/branding" element={<BrandingSettings />} />
           <Route path="/employee/admin/employees" element={<EmployeesAdmin />} />
           <Route path="/employee/admin/roles" element={<RolesAdmin />} />
-          <Route path="/employee/admin/languages" element={<LanguagesAdmin />} />
-          <Route path="/employee/admin/translations" element={<TranslationsAdmin />} />
-          <Route path="/employee/admin/audit" element={<AuditAdmin />} />
+          <Route path="/employee/admin/languages" element={<TranslationsAdmin />} />
+          <Route path="/employee/admin/translations" element={<Navigate to="/employee/admin/languages" replace />} />
+          <Route path="/employee/admin/authority-settings" element={<AuthoritySettingsPage />} />
+<Route path="/employee/help" element={<HelpPage />} />
+<Route path="/employee/admin/audit" element={<AuditAdmin />} />
         </Route>
       </Routes>
     </I18nProvider>

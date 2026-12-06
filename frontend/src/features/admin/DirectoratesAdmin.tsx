@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Building2, Pencil, Plus, Trash2 } from "lucide-react";
 import { ApiError, api } from "../../shared/api/client";
 import type { Directorate } from "../../shared/api/types";
-import { useResource } from "../../shared/api/hooks";
+import { useResource, useSession } from "../../shared/api/hooks";
+import { hasGlobalPermission } from "../employee/permissions";
 import { useI18n } from "../../shared/i18n/I18n";
 import { UiText } from "../../shared/i18n/UiText";
 import { AdminAlert, AdminPage, useAdminSave } from "./AdminPage";
@@ -15,6 +16,7 @@ type DirectorateForm = {
   location: string;
   is_active: boolean;
   parent_id: string;
+  access_expires_at: string;
 };
 
 const blankForm: DirectorateForm = {
@@ -23,15 +25,42 @@ const blankForm: DirectorateForm = {
   location: "",
   is_active: true,
   parent_id: "",
+  access_expires_at: "",
 };
+
+function toLocalDateTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
 
 export function DirectoratesAdmin() {
   const { lang, tText } = useI18n();
   const query = useResource<Directorate[]>("/admin/directorates", lang);
+  const session = useSession();
+  const canManageAvailability = hasGlobalPermission(session.data, "directorates.manage");
   const save = useAdminSave();
   const [editing, setEditing] = useState<Directorate | null>(null);
   const [form, setForm] = useState<DirectorateForm>(blankForm);
   const [show, setShow] = useState(false);
+  const [searchName, setSearchName] = useState("");
+  const [parentFilter, setParentFilter] = useState("");
+  const [expiryFilter, setExpiryFilter] = useState("");
+  const visibleDirectorates = (query.data ?? []).filter((item) => {
+    const matchesName = item.name.toLocaleLowerCase(lang).includes(searchName.trim().toLocaleLowerCase(lang));
+    const matchesParent = !parentFilter
+      || (parentFilter === "__none" ? item.parent_id === null : item.parent_id === Number(parentFilter));
+    const expiresAt = item.access_expires_at ? new Date(item.access_expires_at).getTime() : null;
+    const now = Date.now();
+    const days = expiresAt == null ? null : (expiresAt - now) / 86_400_000;
+    const matchesExpiry = !expiryFilter
+      || (expiryFilter === "disabled" && !item.is_active)
+      || (expiryFilter === "expired" && item.is_active && days != null && days <= 0)
+      || (expiryFilter === "3days" && item.is_active && days != null && days > 0 && days <= 3)
+      || (expiryFilter === "week" && item.is_active && days != null && days > 3 && days <= 7)
+      || (expiryFilter === "month" && item.is_active && days != null && days > 7 && days <= 30);
+    return matchesName && matchesParent && matchesExpiry;
+  });
 
   function begin(directorate?: Directorate) {
     setEditing(directorate ?? null);
@@ -43,6 +72,7 @@ export function DirectoratesAdmin() {
             location: directorate.location,
             is_active: directorate.is_active,
             parent_id: directorate.parent_id ? String(directorate.parent_id) : "",
+            access_expires_at: directorate.access_expires_at ? toLocalDateTime(directorate.access_expires_at) : "",
           }
         : { ...blankForm },
     );
@@ -72,6 +102,7 @@ export function DirectoratesAdmin() {
         body: {
           ...form,
           parent_id: form.parent_id ? Number(form.parent_id) : null,
+          access_expires_at: form.access_expires_at ? new Date(form.access_expires_at).toISOString() : null,
         },
       }),
     );
@@ -87,11 +118,18 @@ export function DirectoratesAdmin() {
         if (
           error instanceof ApiError &&
           error.status === 409 &&
-          window.confirm(tText("المديرية مستخدمة. هل تريد تعطيلها بدلًا من ذلك؟"))
+          window.confirm(tText("لا يمكن حذف مديرية مرتبطة بأبناء أو أنواع شكاوى أو شكاوى. هل تريد تعطيلها بدلًا من ذلك؟"))
         ) {
           await api(`/admin/directorates/${directorate.id}`, {
             method: "PUT",
-            body: { ...directorate, is_active: false },
+            body: {
+              name: directorate.name,
+              description: directorate.description,
+              location: directorate.location,
+              is_active: false,
+              parent_id: directorate.parent_id,
+              access_expires_at: directorate.access_expires_at ?? null,
+            },
           });
           return;
         }
@@ -123,20 +161,48 @@ export function DirectoratesAdmin() {
         </div>
       ) : query.data?.length ? (
         <>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", margin: "12px 0" }}>
+            <label className="field-label" style={{ minWidth: 240 }}>
+              <UiText source="بحث باسم المديرية" />
+              <input className="field" value={searchName} onChange={(event) => setSearchName(event.target.value)}
+                placeholder={tText("اكتب اسم المديرية")} />
+            </label>
+            <label className="field-label" style={{ minWidth: 240 }}>
+              <UiText source="فلترة حسب المديرية الأب" />
+              <select className="field" value={parentFilter} onChange={(event) => setParentFilter(event.target.value)}>
+                <option value="">{tText("كل المديريات")}</option>
+                <option value="__none">{tText("بدون مديرية أب")}</option>
+                {query.data.map((item) => (
+                  <option key={item.id} value={item.id}>{item.hierarchy_path ?? item.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field-label" style={{ minWidth: 220 }}>
+              <UiText source="حالة الانتهاء" />
+              <select className="field" value={expiryFilter} onChange={(event) => setExpiryFilter(event.target.value)}>
+                <option value="">{tText("كل الحالات")}</option>
+                <option value="disabled">{tText("معطلة")}</option>
+                <option value="3days">{tText("تنتهي خلال 3 أيام")}</option>
+                <option value="week">{tText("تنتهي خلال أسبوع")}</option>
+                <option value="month">{tText("تنتهي خلال شهر")}</option>
+                <option value="expired">{tText("منتهية")}</option>
+              </select>
+            </label>
+          </div>
           <div className="admin-role-meta muted">
             <span>
-              <Building2 size={15} aria-hidden="true" /> {query.data.length}{" "}
+              <Building2 size={15} aria-hidden="true" /> {visibleDirectorates.length}{" "}
               <UiText source="مديرية" />
             </span>
             <span>
-              {query.data.filter((item) => item.is_active).length} <UiText source="نشطة" />
+              {visibleDirectorates.filter((item) => item.is_active).length} <UiText source="نشطة" />
             </span>
           </div>
           <div className="table-wrap" style={{ marginTop: 14 }}>
             <table>
               <thead>
                 <tr>
-                  {["المديرية", "المديرية الأب", "الموقع", "الحالة", "المدير الحالي", "إجراء"].map(
+                  {["المديرية", "المديرية الأب", "الموقع", "الحالة", "الرابط العام", "المدير الحالي", "إجراء"].map(
                     (heading) => (
                       <th key={heading}>
                         <UiText source={heading} />
@@ -146,7 +212,10 @@ export function DirectoratesAdmin() {
                 </tr>
               </thead>
               <tbody>
-                {query.data.map((directorate) => (
+                {visibleDirectorates.length === 0 && (
+                  <tr><td colSpan={7} className="muted">{tText("لا توجد مديريات مطابقة للفلاتر.")}</td></tr>
+                )}
+                {visibleDirectorates.map((directorate) => (
                   <tr key={directorate.id}>
                     <td>
                       <b>{directorate.hierarchy_path ?? directorate.name}</b>
@@ -155,9 +224,22 @@ export function DirectoratesAdmin() {
                     <td>{directorate.parent_name ?? tText("بدون مديرية أب")}</td>
                     <td>{directorate.location || "—"}</td>
                     <td>
-                      <span className={`badge ${directorate.is_active ? "" : "red"}`}>
-                        {tText(directorate.is_active ? "نشطة" : "معطلة")}
-                      </span>
+                      {(() => {
+                        const expired = !!directorate.access_expires_at && new Date(directorate.access_expires_at) <= new Date();
+                        const available = directorate.is_active && !expired;
+                        return <>
+                          <span className={`badge ${available ? "" : "red"}`}>
+                            {tText(available ? "نشطة" : "معطلة")}
+                          </span>
+                          {directorate.access_expires_at && <small className="muted" style={{ display: "block" }}>{tText("تنتهي")}: {new Date(directorate.access_expires_at).toLocaleString(lang)}</small>}
+                        </>;
+                      })()}
+                    </td>
+                    <td>
+                      <div className="admin-row-actions">
+                        <a href={`/?authority_id=${directorate.id}`} target="_blank" rel="noreferrer">{tText("فتح الصفحة العامة")}</a>
+                        {!directorate.parent_id && <a href={`/api/v1/complaints/public/submit-qr.png?authority_id=${directorate.id}&download=true`} download>{tText("تنزيل QR")}</a>}
+                      </div>
                     </td>
                     <td>{directorate.current_manager?.full_name ?? tText("غير معيّن")}</td>
                     <td>
@@ -252,10 +334,23 @@ export function DirectoratesAdmin() {
               <input
                 type="checkbox"
                 checked={form.is_active}
+                disabled={!!editing && editing.parent_id === null && !canManageAvailability}
                 onChange={(event) => setForm({ ...form, is_active: event.target.checked })}
               />
               <UiText source="نشطة" />
             </label>
+            {!form.parent_id && canManageAvailability && (
+              <label className="field-label">
+                <UiText source="انتهاء صلاحية الهيئة الرئيسية" />
+                <input
+                  className="field"
+                  type="datetime-local"
+                  value={form.access_expires_at}
+                  onChange={(event) => setForm({ ...form, access_expires_at: event.target.value })}
+                />
+                <small className="muted">{tText("اتركه فارغًا دون تاريخ انتهاء. عند التعطيل أو انتهاء الصلاحية تُمنع دخولات جميع موظفي الهيئة ومديرياتها.")}</small>
+              </label>
+            )}
             <AdminAlert text={save.message} isError={save.isError} />
             <div className="admin-dialog-footer">
               <button className="btn" disabled={save.busy}>

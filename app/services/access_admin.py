@@ -12,7 +12,7 @@ from app.services.access import assert_admin_survives, check_permission
 def begin_change(db, actor, permission="rbac.manage", *, global_only=True):
     # Serializes all security mutations even on SQLite (FOR UPDATE is ignored
     # there). The same shared row is locked on PostgreSQL as well.
-    db.execute(update(Role).where(Role.code == "governor").values(name=Role.name))
+    db.execute(update(Role).where(Role.code == "system_admin").values(name=Role.name))
     db.expire_all()
     check_permission(actor, permission, global_only=global_only)
 

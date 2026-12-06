@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { translateUiText } from "./dictionary";
 
-type LanguageCode = "ar" | "en";
+type LanguageCode = string;
+type LanguageInfo = { code: string; name: string; direction: "rtl" | "ltr" };
 const words = {
   ar: {
     home: "الرئيسية",
@@ -80,26 +81,49 @@ const Context = createContext<{
   setLang: (code: LanguageCode) => void;
 }>({ lang: "ar", t: (key) => words.ar[key], tText: (source) => source, setLang: () => {} });
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<LanguageCode>(() =>
-    localStorage.getItem("shakwa-language") === "en" ? "en" : "ar",
-  );
-  const setLang = (code: LanguageCode) => {
+  const [lang, setLangState] = useState<LanguageCode>(() => localStorage.getItem("shakwa-language") || "ar");
+  const [directions, setDirections] = useState<Record<string, "rtl" | "ltr">>({ ar: "rtl", en: "ltr" });
+  const [uiTranslations, setUiTranslations] = useState<Record<string, string>>({});
+  const setLang = useCallback((code: LanguageCode) => {
     localStorage.setItem("shakwa-language", code);
     setLangState(code);
-  };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/v1/languages", { signal: controller.signal })
+      .then((response) => response.ok ? response.json() as Promise<LanguageInfo[]> : [])
+      .then((items) => {
+        const active = Object.fromEntries(items.map((item) => [item.code, item.direction])) as Record<string, "rtl" | "ltr">;
+        setDirections((current) => ({ ...current, ...active }));
+        if (items.length && !items.some((item) => item.code === lang)) setLang("ar");
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [lang]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/v1/ui-translations?language=${encodeURIComponent(lang)}`, { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : { translations: {} })
+      .then((data: { translations?: Record<string, string> }) => setUiTranslations(data.translations ?? {}))
+      .catch(() => setUiTranslations({}));
+    return () => controller.abort();
+  }, [lang]);
+
   useEffect(() => {
     document.documentElement.lang = lang;
-    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-  }, [lang]);
-  const value = useMemo(
-    () => ({
-      lang,
-      t: (key: keyof Dict) => words[lang][key],
-      tText: (source: string) => translateUiText(source, lang),
-      setLang,
-    }),
-    [lang],
-  );
+    document.documentElement.dir = directions[lang] ?? (lang === "ar" ? "rtl" : "ltr");
+  }, [directions, lang]);
+
+  const value = useMemo(() => ({
+    lang,
+    t: (key: keyof Dict) => uiTranslations[words.ar[key]]
+      ?? (lang === "en" ? words.en[key] : words.ar[key]),
+    tText: (source: string) => uiTranslations[source]
+      ?? translateUiText(source, lang === "en" ? "en" : "ar"),
+    setLang,
+  }), [lang, setLang, uiTranslations]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 export const useI18n = () => useContext(Context);

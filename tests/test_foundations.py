@@ -187,6 +187,8 @@ def test_history_composite_updates_transfer_and_private_fields(system):
     assert events["total"] >= 2
     assert "ملاحظة خاصة" not in str(events) and "سبب داخلي" not in str(events)
     assert all(row["request_id"] and row["source"] in {"system", "web", "migration"} for row in events["items"])
+    entity_types = client.get("/api/v1/admin/audit-events/entity-types")
+    assert entity_types.status_code == 200 and "complaints" in entity_types.json()
     login(client, "services")
     assert client.get("/api/v1/complaints/2/history").status_code == 403
     assert client.get("/api/v1/admin/audit-events").status_code == 403
@@ -294,7 +296,8 @@ def test_bot_directory_uses_database_ids_and_localized_names(monkeypatch):
 
     monkeypatch.setattr(flow.aiohttp, "ClientSession", Session)
     state = SimpleNamespace(get_data=AsyncMock(return_value={
-        "lang": "en", "allowed_directorates": [7, 8], "directorate_catalog": rows,
+        "lang": "en", "citizen_id": 1, "allowed_directorates": [7, 8],
+        "directorate_catalog": rows,
     }), update_data=AsyncMock(), set_state=AsyncMock())
     callback = SimpleNamespace(
         data="dir_open_7",

@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.models.access import Directorate
 from app.models.foundations import RetentionPreview, RetentionRun
 from app.schemas.file_settings import (
     RetentionEnableInput,
@@ -22,8 +23,10 @@ manage = require_permission("files.manage", global_only=True)
 
 
 @router.get("/upload-policy")
-def public_upload_policy(db: Session = Depends(get_db)):
-    return upload_policy_data(db)
+def public_upload_policy(directorate_id: int | None = Query(default=None, ge=1), db: Session = Depends(get_db)):
+    if directorate_id is not None and db.get(Directorate, directorate_id) is None:
+        raise HTTPException(422, "Authority not found")
+    return upload_policy_data(db, directorate_id=directorate_id)
 
 
 def _actor_user_id(actor):

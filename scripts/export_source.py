@@ -27,7 +27,7 @@ def export_source(output=None):
     manifest = {}
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(set(files)):
-            name = str(path.relative_to(ROOT))
+            name = path.relative_to(ROOT).as_posix()
             if path.is_symlink() or not path.resolve().is_relative_to(ROOT):
                 raise ValueError("Source export refuses symlinks")
             if path.name == ".env" or name.startswith(("uploads/", "generated-artifacts/", ".git/")):

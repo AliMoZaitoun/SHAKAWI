@@ -101,6 +101,16 @@ def audit_events(page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le
         )} for row in query.order_by(AuditEvent.id.desc()).offset((page - 1) * page_size).limit(page_size)]}
 
 
+@router.get("/admin/audit-events/entity-types")
+def audit_entity_types(actor=Depends(require_permission("audit.view", global_only=True)),
+                       db: Session = Depends(get_db)):
+    return [
+        row[0] for row in db.query(AuditEvent.entity_type).distinct()
+        .filter(AuditEvent.entity_type.is_not(None))
+        .order_by(AuditEvent.entity_type)
+    ]
+
+
 @router.get("/complaints/{identifier}/history")
 def history(identifier: int, request: Request, page: int = Query(1, ge=1),
             page_size: int = Query(25, ge=1, le=100), db: Session = Depends(get_db)):
@@ -119,6 +129,7 @@ def history(identifier: int, request: Request, page: int = Query(1, ge=1),
 
 class TransferInput(BaseModel):
     directorate_id: int = Field(gt=0)
+    complaint_type_id: int = Field(gt=0)
     reason: str = Field(min_length=3, max_length=1000)
 
 
@@ -130,8 +141,32 @@ def transfer(identifier: int, data: TransferInput, actor=Depends(current_employe
     check_permission(actor, "complaints.transfer", data.directorate_id)
     directorate_or_422(db, data.directorate_id)
     if complaint.directorate_id == data.directorate_id:
-        raise HTTPException(409, "الشكوى موجودة في المديرية المطلوبة")
+        raise HTTPException(409, "Cannot transfer a complaint to the same authority")
+    from app.models.access import Directorate
+    from app.models.complaint import ComplaintType
+    selected = db.get(Directorate, data.directorate_id)
+    complaint_type = db.get(ComplaintType, data.complaint_type_id)
+    if selected is None or complaint_type is None or not complaint_type.is_active:
+        raise HTTPException(422, "Choose an active complaint type from the destination authority")
+    ancestors = []
+    current = selected
+    visited = set()
+    while current is not None and current.id not in visited:
+        visited.add(current.id)
+        ancestors.append(current.id)
+        current = current.parent
+    directly_assigned = complaint_type.directorate_id == selected.id
+    inherited_from_ancestor = (
+        complaint_type.inherit_to_children
+        and complaint_type.directorate_id in ancestors[1:]
+    )
+    if not directly_assigned and not inherited_from_ancestor:
+        raise HTTPException(422, "Choose an active complaint type from the destination authority")
     db.info["history_reason"] = data.reason
     complaint.directorate_id = data.directorate_id
+    complaint.complaint_type_id = complaint_type.id
+    complaint.category = complaint_type.name
+    complaint.sla_duration_minutes = complaint_type.sla_duration_minutes
     db.commit()
-    return {"id": identifier, "directorate_id": complaint.directorate_id}
+    return {"id": identifier, "directorate_id": complaint.directorate_id,
+            "complaint_type_id": complaint.complaint_type_id}

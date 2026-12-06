@@ -10,7 +10,7 @@ from app.models.user import Employee, UserRole
 from app.schemas.access import (
     AssignmentInput, EmployeeInput, EmployeeUpdate, PermissionUpdate, RoleInput, RoleUpdate,
 )
-from app.services.access import PERMISSIONS, permission_scopes, require_permission
+from app.services.access import CANONICAL_ROLES, PERMISSIONS, permission_scopes, require_permission
 from app.services.access_admin import (
     assignment_data, begin_change, directorate_or_422, employee_data, employee_directorate_data,
     finish_change, permission_rows, role_data,
@@ -19,6 +19,10 @@ from app.services.access_admin import (
 router = APIRouter()
 manage = require_permission("rbac.manage", global_only=True)
 manage_employees = require_permission("employees.manage")
+LEGACY_ROLE_CODES = {
+    "governor", "services", "branch_manager", "technical_assistant",
+    "complaint_receiver", "legacy_department_staff",
+}
 
 
 def require_employee_directorate(actor, directorate_id):
@@ -37,6 +41,41 @@ def employee_in_scope(db, actor, identifier):
         # Do not reveal whether an employee exists outside the caller's tree.
         raise HTTPException(404, "الموظف غير موجود")
     return employee
+
+
+def assignable_role_codes(actor, db):
+    scopes = permission_scopes(actor, "employees.manage")
+    if scopes is None:
+        allowed = {"main_authority_admin", "sub_authority_manager", "complaint_employee"}
+    elif permission_scopes(actor, "directorates.manage"):
+        allowed = {"sub_authority_manager", "complaint_employee"}
+    else:
+        allowed = {"complaint_employee"}
+    allowed.update(row.code for row in db.query(Role).filter(Role.is_system.is_(False)))
+    return allowed
+
+
+def single_role_or_422(db, actor, role_id, directorate_id):
+    role = db.get(Role, role_id)
+    if role is None or (role.is_system and role.code not in CANONICAL_ROLES):
+        raise HTTPException(422, "Role is not available for employee assignment")
+    if role.code == "system_admin" or role.code not in assignable_role_codes(actor, db):
+        raise HTTPException(403, "This account cannot assign that role")
+    if directorate_id is None:
+        raise HTTPException(422, "A directorate is required for staff roles")
+    directorate = directorate_or_422(db, directorate_id)
+    if role.code == "main_authority_admin" and directorate.parent_id is not None:
+        raise HTTPException(422, "A main-authority manager must be assigned to a root authority")
+    if role.code == "sub_authority_manager" and directorate.parent_id is None:
+        raise HTTPException(422, "A sub-authority manager must be assigned to a child directorate")
+    return role
+
+def set_single_role(db, employee, role, directorate_id):
+    for assignment in list(employee.role_assignments):
+        db.delete(assignment)
+    db.flush()
+    db.add(RoleAssignment(employee=employee, role=role, scope_type="directorate",
+                          directorate_id=directorate_id, scope_key=directorate_id))
 
 
 def find(db, model, identifier):
@@ -64,19 +103,23 @@ def edit_permission(code: str, data: PermissionUpdate, actor=Depends(manage), db
 
 @router.get("/roles")
 def roles(actor=Depends(manage), db: Session = Depends(get_db)):
-    return [role_data(row) for row in db.query(Role).order_by(Role.id)]
+    return [
+        {**role_data(row), "assigned_count": db.query(RoleAssignment.id).filter_by(role_id=row.id).count()}
+        for row in db.query(Role).order_by(Role.id)
+    ]
 
 
 @router.post("/roles", status_code=201)
 def create_role(data: RoleInput, actor=Depends(manage), db: Session = Depends(get_db)):
     begin_change(db, actor)
-    if db.query(Role).filter_by(code=data.code).first():
-        raise HTTPException(409, "رمز الدور مستخدم")
+    if data.code in set(CANONICAL_ROLES) | LEGACY_ROLE_CODES or db.query(Role).filter_by(code=data.code).first():
+        raise HTTPException(409, "Role code is reserved or already exists")
+    permissions = permission_rows(db, data.permissions)
     row = Role(code=data.code, name=data.name, description=data.description,
-               permissions=permission_rows(db, data.permissions))
+               is_system=False, permissions=permissions)
     db.add(row)
     db.flush()
-    finish_change(db, actor, "role.create", "role", row.id, {"permissions": sorted(set(data.permissions))})
+    finish_change(db, actor, "role.create", "role", row.id, {"permissions": sorted(data.permissions)})
     return role_data(row)
 
 
@@ -84,11 +127,14 @@ def create_role(data: RoleInput, actor=Depends(manage), db: Session = Depends(ge
 def edit_role(role_id: int, data: RoleUpdate, actor=Depends(manage), db: Session = Depends(get_db)):
     begin_change(db, actor)
     row = find(db, Role, role_id)
-    if row.code == "system_admin" and set(data.permissions) != set(PERMISSIONS):
-        raise HTTPException(409, "دور مدير النظام محمي ويجب أن يحتفظ بجميع الصلاحيات")
-    row.name, row.description = data.name, data.description
+    if row.is_system or row.code in CANONICAL_ROLES:
+        raise HTTPException(409, "The four main system roles cannot be edited")
+    if db.query(RoleAssignment.id).filter_by(role_id=row.id).first():
+        raise HTTPException(409, "لا يمكن تعديل دور مسند إلى موظفين")
+    row.name = data.name
+    row.description = data.description
     row.permissions = permission_rows(db, data.permissions)
-    finish_change(db, actor, "role.update", "role", row.id, {"permissions": sorted(set(data.permissions))})
+    finish_change(db, actor, "role.update", "role", row.id, {"permissions": sorted(data.permissions)})
     return role_data(row)
 
 
@@ -103,10 +149,29 @@ def delete_role(role_id: int, actor=Depends(manage), db: Session = Depends(get_d
     return {"ok": True}
 
 
+@router.get("/employees/roles")
+def assignable_roles(actor=Depends(manage_employees), db: Session = Depends(get_db)):
+    allowed = assignable_role_codes(actor, db)
+    return [{"id": row.id, "code": row.code, "name": row.name}
+            for row in db.query(Role).filter(Role.code.in_(allowed)).order_by(Role.id)]
+
+
 @router.get("/employees")
 def employees(page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100),
+              q: str | None = Query(None, max_length=100),
+              directorate_id: int | None = Query(None, ge=1),
+              role_id: int | None = Query(None, ge=1),
+              is_active: bool | None = None,
               actor=Depends(manage_employees), db: Session = Depends(get_db)):
     query = db.query(Employee).order_by(Employee.id)
+    if q:
+        query = query.filter(Employee.full_name.ilike(f"%{q.strip()}%") | Employee.username.ilike(f"%{q.strip()}%"))
+    if directorate_id is not None:
+        query = query.filter(Employee.directorate_id == directorate_id)
+    if role_id is not None:
+        query = query.filter(Employee.role_assignments.any(RoleAssignment.role_id == role_id))
+    if is_active is not None:
+        query = query.join(User, Employee.user_id == User.id).filter(User.is_active.is_(is_active))
     scopes = permission_scopes(actor, "employees.manage")
     if scopes is not None:
         if not scopes:
@@ -135,7 +200,15 @@ def employee_directorates(actor=Depends(manage_employees), db: Session = Depends
 def create_employee(data: EmployeeInput, actor=Depends(manage_employees), db: Session = Depends(get_db)):
     begin_change(db, actor, "employees.manage", global_only=False)
     require_employee_directorate(actor, data.directorate_id)
-    directorate_or_422(db, data.directorate_id)
+    directorate = directorate_or_422(db, data.directorate_id)
+    if directorate is not None and not directorate.allow_employee_creation \
+            and permission_scopes(actor, "employees.manage") is not None:
+        raise HTTPException(403, "إضافة الموظفين متوقفة لهذه الهيئة")
+    if data.role_id is None:
+        default_role = db.query(Role).filter_by(code="complaint_employee").first()
+        role = single_role_or_422(db, actor, default_role.id, data.directorate_id)
+    else:
+        role = single_role_or_422(db, actor, data.role_id, data.directorate_id)
     if data.username == "system_admin":
         raise HTTPException(409, "اسم المستخدم system_admin محجوز لحساب إدارة النظام")
     if (db.query(User).filter((User.username == data.username) | (User.phone == data.phone)
@@ -150,6 +223,8 @@ def create_employee(data: EmployeeInput, actor=Depends(manage_employees), db: Se
                    directorate_id=data.directorate_id, rbac_initialized=True)
     db.add(row)
     db.flush()
+    if role is not None:
+        set_single_role(db, row, role, data.directorate_id)
     finish_change(db, actor, "employee.create", "employee", row.id)
     return employee_data(row)
 
@@ -166,6 +241,13 @@ def edit_employee(employee_id: int, data: EmployeeUpdate,
         setattr(row.user, field, getattr(data, field))
     row.user.needs_profile_completion = False
     row.directorate_id = data.directorate_id
+    if data.role_id is not None:
+        role = single_role_or_422(db, actor, data.role_id, data.directorate_id)
+        current = {a.role_id for a in row.role_assignments}
+        if len(row.role_assignments) > 1 and not data.confirm_legacy_role_change:
+            raise HTTPException(409, "الحساب يملك عدة أدوار قديمة؛ يلزم تأكيد صريح قبل تحويله إلى دور واحد")
+        if current != {role.id} or len(row.role_assignments) != 1:
+            set_single_role(db, row, role, data.directorate_id)
     # Disable/reactivate never resurrects a previously issued session.
     row.password_version += 1
     finish_change(db, actor, "employee.update", "employee", employee_id,
@@ -179,17 +261,22 @@ def assign_role(employee_id: int, data: AssignmentInput,
     begin_change(db, actor)
     employee = find(db, Employee, employee_id)
     role = find(db, Role, data.role_id)
-    if (data.scope_type == "global") != (data.directorate_id is None):
-        raise HTTPException(422, "النطاق العام لا يقبل مديرية، ونطاق المديرية يتطلب رقمها")
-    directorate_or_422(db, data.directorate_id)
+    if role.code not in CANONICAL_ROLES and role.is_system:
+        raise HTTPException(422, "Role is not available for employee assignment")
+    if role.code == "system_admin":
+        if data.scope_type != "global" or data.directorate_id is not None:
+            raise HTTPException(422, "The system administrator role requires global scope")
+    else:
+        if data.scope_type != "directorate" or data.directorate_id is None:
+            raise HTTPException(422, "Authority roles require a directorate scope")
+        directorate = directorate_or_422(db, data.directorate_id)
+        if role.code == "main_authority_admin" and directorate.parent_id is not None:
+            raise HTTPException(422, "A main-authority manager must be assigned to a root authority")
+        if role.code == "sub_authority_manager" and directorate.parent_id is None:
+            raise HTTPException(422, "A sub-authority manager must be assigned to a child directorate")
     scope_key = data.directorate_id or 0
     if db.query(RoleAssignment).filter_by(employee_id=employee_id, role_id=role.id, scope_key=scope_key).first():
-        raise HTTPException(409, "الدور مسند مسبقًا ضمن نفس النطاق")
-    if role.code == "branch_manager":
-        if data.scope_type != "directorate":
-            raise HTTPException(422, "مدير الفرع يحتاج فرعًا محددًا")
-        if db.query(RoleAssignment).filter_by(role_id=role.id, directorate_id=data.directorate_id).first():
-            raise HTTPException(409, "يوجد مدير حالي للفرع؛ ألغِ التكليف السابق أولًا")
+        raise HTTPException(409, "Role is already assigned at this scope")
     row = RoleAssignment(employee=employee, role=role, scope_type=data.scope_type,
                          directorate_id=data.directorate_id, scope_key=scope_key)
     db.add(row)

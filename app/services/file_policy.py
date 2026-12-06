@@ -32,6 +32,15 @@ def bootstrap_file_policy(db: Session) -> FilePolicy:
         )
         db.add(policy)
         db.flush()
+    else:
+        limits = dict(policy.mime_limits or {})
+        changed = False
+        for mime in ALLOWED_TYPES:
+            if mime not in limits:
+                limits[mime] = HARD_MAX_BYTES
+                changed = True
+        if changed:
+            policy.mime_limits = limits
     return policy
 
 
@@ -39,9 +48,26 @@ def get_file_policy(db: Session) -> FilePolicy:
     return db.get(FilePolicy, 1) or bootstrap_file_policy(db)
 
 
-def max_upload_bytes(db: Session, mime_type: str) -> int:
+def max_upload_bytes(db: Session, mime_type: str, directorate_id: int | None = None) -> int:
     if mime_type not in ALLOWED_TYPES:
-        raise HTTPException(415, "نوع الملف غير مدعوم")
+        raise HTTPException(415, "Unsupported file type")
+    if directorate_id is not None:
+        from app.models.access import Directorate
+        from app.models.authority import AuthoritySettings
+        seen = set()
+        current = db.get(Directorate, directorate_id)
+        while current is not None and current.parent_id is not None and current.id not in seen:
+            seen.add(current.id)
+            current = db.get(Directorate, current.parent_id)
+        if current is not None:
+            settings = db.get(AuthoritySettings, current.id)
+            from app.services.uploads import MIME_CATEGORIES
+            category = MIME_CATEGORIES.get(mime_type)
+            configured = (settings.upload_limits or {}).get(category) if settings and category else None
+            if isinstance(configured, int) and not isinstance(configured, bool):
+                if 1 <= configured <= HARD_MAX_BYTES:
+                    return configured
+                raise RuntimeError(f"Invalid authority upload limit for {category}")
     policy = get_file_policy(db)
     limit = (policy.mime_limits or {}).get(mime_type)
     if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= HARD_MAX_BYTES:
@@ -49,16 +75,16 @@ def max_upload_bytes(db: Session, mime_type: str) -> int:
     return limit
 
 
-def upload_policy_data(db: Session) -> dict:
-    policy = get_file_policy(db)
+def upload_policy_data(db: Session, directorate_id: int | None = None) -> dict:
+    get_file_policy(db)
     return {
         "hard_max_bytes": HARD_MAX_BYTES,
         "mime_types": [
             {
                 "mime_type": mime,
-                "label_ar": MIME_LABELS[mime][0],
-                "label_en": MIME_LABELS[mime][1],
-                "max_bytes": max_upload_bytes(db, mime),
+                "label_ar": MIME_LABELS.get(mime, (mime, mime))[0],
+                "label_en": MIME_LABELS.get(mime, (mime, mime))[1],
+                "max_bytes": max_upload_bytes(db, mime, directorate_id=directorate_id),
             }
             for mime in ALLOWED_TYPES
         ],

@@ -53,7 +53,12 @@ def seed_translations(db):
     for parent, model, key in TRANSLATIONS.values():
         if parent.__tablename__ not in existing_tables:
             continue
-        for row in db.query(parent):
+        # Load only the columns needed here so old migrations keep working
+        # when newer columns do not exist yet in the database being upgraded.
+        from sqlalchemy.orm import load_only
+        needed = [getattr(parent, c) for c in ("id", "code", "name", "description", "location")
+                  if c in parent.__table__.columns]
+        for row in db.query(parent).options(load_only(*needed)):
             identifier = row.code if parent is Permission else row.id
             if not db.get(model, (identifier, "ar")):
                 fields = {field: getattr(row, field) for field in

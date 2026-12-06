@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.security import check_login_rate, current_employee, hash_password, verify_password
 from app.core.tokens import create_access_token
 from app.db.session import get_db
-from app.models.access import Directorate, Role, RoleAssignment
+from app.models.access import Directorate, Role, RoleAssignment, User
 from app.models.user import Employee, UserRole
 
 router = APIRouter()
@@ -35,9 +35,9 @@ def demo_enabled():
 def employee_data(employee):
     from app.services.access import permission_scopes, PERMISSIONS
     from app.services.translations import localized
-    role = ("system_admin" if any(item.role.code == "system_admin"
-                                  for item in employee.role_assignments)
-            else employee.role.value)
+    assigned_codes = {item.role.code for item in employee.role_assignments}
+    role = next((code for code in ("system_admin", "main_authority_admin", "sub_authority_manager", "complaint_employee")
+                 if code in assigned_codes), "complaint_employee")
     return {
         "id": employee.id, "username": employee.username,
         "full_name": employee.full_name, "role": role,
@@ -57,13 +57,14 @@ def employee_data(employee):
 
 
 def provision_accounts(db: Session):
-    """Create missing accounts only; never overwrite existing passwords at startup."""
+    """Create missing canonical accounts only; never overwrite passwords at startup."""
     if is_production():
         if os.environ.get("ENABLE_DEMO_ACCOUNTS") == "1":
             raise RuntimeError("Demo accounts must be disabled before production")
         if any(employee.is_demo or verify_password("123456", employee.hashed_password)
                for employee in db.query(Employee).all()):
             raise RuntimeError("Change all temporary demo passwords before production")
+
     system_admin = db.query(Employee).filter_by(username="system_admin").first()
     if system_admin is None:
         password = os.environ.get("SYSTEM_ADMIN_PASSWORD")
@@ -75,26 +76,26 @@ def provision_accounts(db: Session):
         if system_role is None:
             raise RuntimeError("The system_admin role must be initialized before provisioning accounts")
         next_id = (db.query(func.max(Employee.id)).scalar() or 0) + 1
+        password_hash = hash_password(password)
+        admin_user = User(first_name="System", last_name="Administrator", username="system_admin",
+                          hashed_password=password_hash, user_type="employee", needs_profile_completion=False)
         system_admin = Employee(
-            id=next_id,
-            username="system_admin",
-            full_name="مدير النظام",
-            hashed_password=hash_password(password),
-            role=UserRole.EMPLOYEE,
-            rbac_initialized=True,
+            id=next_id, user=admin_user, username="system_admin", full_name="System administrator",
+            hashed_password=password_hash, role=UserRole.EMPLOYEE, rbac_initialized=True,
         )
         db.add(system_admin)
         db.flush()
-        db.add(RoleAssignment(
-            employee=system_admin,
-            role=system_role,
-            scope_type="global",
-            scope_key=0,
-        ))
+        db.add(RoleAssignment(employee=system_admin, role=system_role, scope_type="global", scope_key=0))
         db.commit()
-    accounts = [
-        ("governor", "GOVERNOR_PASSWORD", UserRole.GOVERNOR, None, "حساب المحافظة"),
-    ]
+
+    accounts = []
+    root_authority = db.query(Directorate).filter_by(parent_id=None).order_by(Directorate.id).first()
+    if root_authority is not None:
+        accounts.append(("governor", "GOVERNOR_PASSWORD", "main_authority_admin",
+                         root_authority.id, "Main authority administrator"))
+    elif os.environ.get("GOVERNOR_PASSWORD") or demo_enabled():
+        print("Skipping the main-authority account because no root authority exists yet.", flush=True)
+
     services_directorate_id = os.environ.get("SERVICES_DIRECTORATE_ID", "").strip()
     if services_directorate_id:
         try:
@@ -102,23 +103,14 @@ def provision_accounts(db: Session):
         except ValueError as exc:
             raise RuntimeError("SERVICES_DIRECTORATE_ID must be a numeric directorate id") from exc
         if db.get(Directorate, parsed_directorate_id) is not None:
-            accounts.append((
-                "services", "SERVICES_PASSWORD", UserRole.EMPLOYEE,
-                parsed_directorate_id, "حساب الخدمات",
-            ))
+            accounts.append(("services", "SERVICES_PASSWORD", "complaint_employee",
+                             parsed_directorate_id, "Complaint employee"))
         elif os.environ.get("SERVICES_PASSWORD") or demo_enabled():
-            print(
-                "Skipping default services account: SERVICES_DIRECTORATE_ID does not exist yet.",
-                flush=True,
-            )
+            print("Skipping the services account because its directorate does not exist yet.", flush=True)
     elif os.environ.get("SERVICES_PASSWORD") or demo_enabled():
-        print(
-            "Skipping default services account: create a directorate and set SERVICES_DIRECTORATE_ID, "
-            "or create the employee from the admin portal.",
-            flush=True,
-        )
+        print("Skipping the services account: set SERVICES_DIRECTORATE_ID or create it in the admin portal.", flush=True)
 
-    for username, secret_key, role, directorate_id, name in accounts:
+    for username, secret_key, role_code, directorate_id, name in accounts:
         if db.query(Employee).filter_by(username=username).first():
             continue
         password = os.environ.get(secret_key)
@@ -130,11 +122,20 @@ def provision_accounts(db: Session):
             continue
         if not is_demo and len(password) < 12:
             raise RuntimeError(f"{secret_key} must have at least 12 characters")
+        role = db.query(Role).filter_by(code=role_code).first()
+        if role is None:
+            raise RuntimeError(f"The {role_code} role must be initialized before provisioning accounts")
         next_id = (db.query(func.max(Employee.id)).scalar() or 0) + 1
-        db.add(Employee(id=next_id, username=username, full_name=name,
-                        hashed_password=hash_password(password), role=role,
-                         is_demo=is_demo,
-                        directorate_id=directorate_id))
+        password_hash = hash_password(password)
+        account_user = User(first_name=name, username=username, hashed_password=password_hash,
+                            user_type="employee", needs_profile_completion=False)
+        employee = Employee(id=next_id, user=account_user, username=username, full_name=name,
+                            hashed_password=password_hash, role=UserRole.EMPLOYEE, is_demo=is_demo,
+                            directorate_id=directorate_id, rbac_initialized=True)
+        db.add(employee)
+        db.flush()
+        db.add(RoleAssignment(employee=employee, role=role, scope_type="directorate",
+                              directorate_id=directorate_id, scope_key=directorate_id))
         db.commit()
 
 
@@ -154,6 +155,9 @@ def login(data: LoginInput, request: Request, db: Session = Depends(get_db)):
     )
     if not employee or not valid or not employee.user or not employee.user.is_active:
         raise HTTPException(401, "اسم المستخدم أو كلمة المرور غير صحيحة")
+    from app.services.authority_access import employee_authority_available
+    if not employee_authority_available(db, employee):
+        raise HTTPException(403, "الهيئة التابع لها الحساب معطلة أو انتهت صلاحيتها")
     from app.services.audit import record_event
     record_event(db, "auth.login", "users", employee.user_id, actor_user_id=employee.user_id)
     db.commit()

@@ -71,7 +71,7 @@ def complaint_detail_sections(complaint, lang):
                 get_txt(lang, "estimated_duration_label"),
                 get_txt(lang, "estimated_duration", duration=value),
             ))
-        elif complaint_type.get("code") == "other":
+        elif complaint_type.get("is_system"):
             sections.append((
                 get_txt(lang, "estimated_duration_label"),
                 get_txt(lang, "no_sla_for_other"),
@@ -495,15 +495,8 @@ async def process_national_id(message: Message, state: FSMContext):
     await state.update_data(national_id=message.text)
     data = await state.get_data()
     lang = data.get("lang", "ar")
-    
-    # نطلب صورة الهوية الشخصية بناءً على لغة المستخدم
-    await message.answer(
-        get_txt(lang, "ask_id_image"),
-        parse_mode="HTML"
-    )
-    await state.set_state(ComplaintForm.waiting_for_id_image)
+    await show_directorates(message, state, lang)
 
-# استقبال صورة الهوية وإتمام إنشاء الحساب
 @router.message(ComplaintForm.waiting_for_id_image, F.photo)
 async def process_id_image(message: Message, state: FSMContext):
     data = await state.get_data()
@@ -511,7 +504,11 @@ async def process_id_image(message: Message, state: FSMContext):
     
     photo = message.photo[-1]
     try:
-        limits = await fetch_upload_policy(lang)
+        directorate_id = data.get("directorate_id")
+        if not directorate_id:
+            await message.answer(get_txt(lang, "reg_error"))
+            return
+        limits = await fetch_upload_policy(lang, directorate_id)
         file_bytes = await download_telegram_file(
             message.bot, photo.file_id, "image/jpeg", limits,
             reported_size=photo.file_size, lang=lang,
@@ -543,7 +540,14 @@ async def process_id_image(message: Message, state: FSMContext):
                     # 2. إرسال صورة الهوية كمرفق خاص بالمواطن
                     form = aiohttp.FormData()
                     form.add_field('file', file_bytes, filename="id_card.jpg", content_type='image/jpeg')
-                    async with session.post(f"{API_BASE_URL}/citizens/{citizen_id}/id-image/", data=form) as image_response:
+                    async with session.post(
+                        f"{API_BASE_URL}/citizens/{citizen_id}/id-image/",
+                        params={"directorate_id": int(data["directorate_id"])}, data=form,
+                    ) as image_response:
+                        if image_response.status == 422:
+                            detail = (await image_response.json()).get("detail")
+                            await message.answer(str(detail) if isinstance(detail, str) else get_txt(lang, "reg_error"))
+                            return
                         if image_response.status != 200:
                             await message.answer(get_txt(lang, "reg_error"))
                             return
@@ -555,7 +559,7 @@ async def process_id_image(message: Message, state: FSMContext):
                     )
                     
                     # الانتقال مباشرة لخطوة اختيار المديرية باللغة المختارة
-                    await show_directorates(message, state, lang)
+                    await show_complaint_types(message, state, lang, int(data["directorate_id"]))
                 else:
                     await message.answer(get_txt(lang, "reg_error"))
                     await state.clear()
@@ -572,6 +576,27 @@ async def action_new_complaint(callback: CallbackQuery, state: FSMContext):
     lang = data.get("lang", "ar")
     await show_directorates(callback.message, state, lang, edit=True)
     await callback.answer()
+
+async def show_complaint_types(message, state, lang, directorate_id, edit=False):
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
+            async with session.get(
+                f"{API_BASE_URL}/complaint-types",
+                params={"lang": lang, "directorate_id": int(directorate_id)},
+            ) as response:
+                catalog = await response.json() if response.status == 200 else None
+        if not isinstance(catalog, list) or not catalog:
+            raise ValueError("complaint type catalog is unavailable")
+        await state.update_data(complaint_types=catalog, complaint_type_page=0)
+        sender = message.edit_text if edit else message.answer
+        await sender(get_txt(lang, "ask_category"),
+                     reply_markup=get_complaint_types_keyboard(lang, catalog), parse_mode="HTML")
+        await state.set_state(ComplaintForm.category)
+        return True
+    except (aiohttp.ClientError, TimeoutError, ValueError):
+        await message.answer(get_txt(lang, "complaint_types_unavailable"))
+        return False
+
 
 @router.callback_query(F.data.startswith("dir_"), ComplaintForm.directorate_id)
 async def process_directorate(callback: CallbackQuery, state: FSMContext):
@@ -642,24 +667,12 @@ async def process_directorate(callback: CallbackQuery, state: FSMContext):
         return
 
     await state.update_data(directorate_id=selected_id, current_directorate_id=None)
-    try:
-        async with aiohttp.ClientSession(headers=actor_headers(callback, lang)) as session:
-            async with session.get(
-                f"{API_BASE_URL}/complaint-types", params={"lang": lang},
-            ) as response:
-                catalog = await response.json() if response.status == 200 else None
-        if not isinstance(catalog, list) or not catalog:
-            raise ValueError("complaint type catalog is unavailable")
-    except (aiohttp.ClientError, TimeoutError, ValueError):
-        await callback.answer(get_txt(lang, "complaint_types_unavailable"), show_alert=True)
+    if not data.get("citizen_id"):
+        await callback.message.edit_text(get_txt(lang, "ask_id_image"), parse_mode="HTML")
+        await state.set_state(ComplaintForm.waiting_for_id_image)
+        await callback.answer()
         return
-    await state.update_data(complaint_types=catalog, complaint_type_page=0)
-    await callback.message.edit_text(
-        get_txt(lang, "ask_category"),
-        reply_markup=get_complaint_types_keyboard(lang, catalog),
-        parse_mode="HTML",
-    )
-    await state.set_state(ComplaintForm.category)
+    await show_complaint_types(callback.message, state, lang, selected_id, edit=True)
     await callback.answer()
 
 @router.callback_query(F.data.startswith("ct_page_"), ComplaintForm.category)
@@ -717,7 +730,7 @@ async def process_category(callback: CallbackQuery, state: FSMContext):
     type_info = []
     if selected_type.get("description"):
         type_info.append(escape(str(selected_type["description"])))
-    if selected_type.get("code") == "other":
+    if selected_type.get("is_system"):
         type_info.append(get_txt(lang, "no_sla_for_other"))
     elif selected_type.get("sla_duration_minutes"):
         type_info.append(get_txt(
@@ -850,7 +863,7 @@ async def process_attachment(message: Message, state: FSMContext):
         message.document.mime_type or "application/octet-stream"
     )
     try:
-        limits = await fetch_upload_policy(lang)
+        limits = await fetch_upload_policy(lang, data.get("directorate_id"))
         file_bytes = await download_telegram_file(
             message.bot, document.file_id, mime_type, limits,
             reported_size=document.file_size, lang=lang,

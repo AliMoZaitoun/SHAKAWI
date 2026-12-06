@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
+import { ApiError } from "../../shared/api/client";
 import { useSession } from "../../shared/api/hooks";
 import { useI18n } from "../../shared/i18n/I18n";
 
@@ -18,6 +19,9 @@ export function StaffGate({
   if (session.isLoading) return <div className="skeleton" />;
 
   if (session.error) {
+    if (session.error instanceof ApiError && session.error.status === 401) {
+      return <Navigate to="/employee/login" replace />;
+    }
     return (
       <div className="panel">
         <h2>{tText("يلزم تسجيل الدخول")}</h2>

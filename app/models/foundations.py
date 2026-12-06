@@ -23,6 +23,13 @@ class UserLanguage(Base):
     language_code = Column(ForeignKey("languages.code", ondelete="RESTRICT"), nullable=False)
 
 
+class UiTranslation(Base):
+    __tablename__ = "ui_translations"
+    language_code = Column(ForeignKey("languages.code", ondelete="CASCADE"), primary_key=True)
+    source_text = Column(String(500), primary_key=True)
+    translated_text = Column(Text, nullable=False)
+
+
 class RoleTranslation(Base):
     __tablename__ = "role_translations"
     role_id = Column(ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True)

@@ -37,6 +37,8 @@ class ComplaintType(Base):
     sla_duration_minutes = Column(Integer, nullable=True)
     is_active = Column(Boolean, nullable=False, default=True, server_default="1", index=True)
     is_system = Column(Boolean, nullable=False, default=False, server_default="0")
+    directorate_id = Column(Integer, ForeignKey("directorates.id"), nullable=True, index=True)
+    inherit_to_children = Column(Boolean, nullable=False, default=False, server_default="0")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -62,6 +64,8 @@ class Complaint(Base):
     category = Column(String(50), nullable=False, index=True)
     is_public = Column(Boolean, nullable=False, default=False, server_default="0", index=True)
     public_text_hidden = Column(Boolean, nullable=False, default=False, server_default="0")
+    is_archived = Column(Boolean, nullable=False, default=False, server_default="0", index=True)
+    archived_at = Column(DateTime(timezone=True), nullable=True)
     
     priority = Column(SQLEnum(PriorityEnum), default=PriorityEnum.MEDIUM, nullable=False)
     status = Column(SQLEnum(StatusEnum), default=StatusEnum.PENDING, nullable=False)

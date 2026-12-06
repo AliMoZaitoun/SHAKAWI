@@ -9,8 +9,28 @@ export interface Directorate {
   description: string;
   location: string;
   is_active: boolean;
+  access_expires_at?: string | null;
   current_manager?: { employee_id: number; full_name: string } | null;
 }
+
+export interface PublicAuthority {
+  id: number;
+  parent_id: number | null;
+  name: string;
+  description: string;
+  location?: string;
+  is_main_authority: boolean;
+  accepting_complaints: boolean;
+  descendants: Directorate[];
+}
+export interface IdentityCheck {
+  status: "verified" | "review" | "unchecked" | "disabled";
+  first_name_match: boolean | null;
+  last_name_match: boolean | null;
+  national_id_match: boolean | null;
+  reasons: string;
+}
+
 export interface Citizen {
   id: number;
   first_name: string;
@@ -92,6 +112,9 @@ export interface ComplaintType {
   name: string;
   description: string;
   sla_duration_minutes: number | null;
+  sla_duration_days?: number | null;
+  directorate_id?: number | null;
+  inherit_to_children?: boolean;
   is_active: boolean;
   is_system: boolean;
 }
@@ -174,7 +197,7 @@ export interface Complaint {
   admin_notes: string;
   attachments: FileAttachment[];
   evidence_requests: EvidenceRequest[];
-  citizen?: Omit<Citizen, "id">;
+  citizen?: Omit<Citizen, "id"> & { identity_check?: IdentityCheck | null };
 }
 export interface ComplaintInput {
   citizen_id: number;

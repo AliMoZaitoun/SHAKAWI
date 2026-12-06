@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { api } from "../../shared/api/client";
 import type { Complaint } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
 import { UiText } from "../../shared/i18n/UiText";
 import { StaffGate } from "./StaffGate";
+import { ComplaintFilters, EMPTY_FILTERS, STATUS_COLORS, filtersToQuery, type ComplaintFilterValues } from "./ComplaintFilters";
 import { complaintStatusLabel } from "./permissions";
 
 export function EmployeeHome() {
@@ -25,12 +26,32 @@ export function EmployeeHome() {
 
 function ComplaintList() {
   const { lang, tText } = useI18n();
+  const cache = useQueryClient();
+  const [filters, setFilters] = useState<ComplaintFilterValues>(EMPTY_FILTERS);
+  const [actionError, setActionError] = useState("");
+  const filterQuery = filtersToQuery(filters);
   const query = useQuery({
-    queryKey: ["employee-complaints"],
+    queryKey: ["employee-complaints", filterQuery],
+    queryFn: () => api<Complaint[]>(`/complaints/${filterQuery ? `?${filterQuery}` : ""}`),
+    retry: false,
+  });
+  const allComplaints = useQuery({
+    queryKey: ["employee-complaint-types"],
     queryFn: () => api<Complaint[]>("/complaints/"),
     retry: false,
   });
+  const categories = Array.from(new Set((allComplaints.data ?? []).map((c) => c.category).filter(Boolean)));
   const [search, setSearch] = useState("");
+
+  async function toggleArchive(complaint: Complaint & { is_archived?: boolean }) {
+    setActionError("");
+    try {
+      await api(`/complaints/${complaint.id}/${complaint.is_archived ? "unarchive" : "archive"}`, { method: "POST" });
+      await cache.invalidateQueries({ queryKey: ["employee-complaints"] });
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "تعذر تغيير حالة الأرشفة");
+    }
+  }
 
   if (query.isLoading) return <div className="skeleton" />;
   if (query.error) {
@@ -68,6 +89,12 @@ function ComplaintList() {
           {tText("تحديث")}
         </button>
       </div>
+      <ComplaintFilters filters={filters} onChange={setFilters} categories={categories} />
+      {actionError && (
+        <div className="status error" role="alert">
+          {actionError}
+        </div>
+      )}
       {!rows.length ? (
         <div className="empty">{tText("لا توجد شكاوى في النطاق أو لا تطابق البحث.")}</div>
       ) : (
@@ -95,7 +122,9 @@ function ComplaintList() {
                   </td>
                   <td>{complaint.category}</td>
                   <td>
-                    <span className="badge">{complaintStatusLabel(complaint.status, lang)}</span>
+                    <span className="badge" style={{ background: STATUS_COLORS[complaint.status] ?? "#475569", color: "#fff" }}>
+                      {complaintStatusLabel(complaint.status, lang)}
+                    </span>
                   </td>
                   <td>{complaint.progress}%</td>
                   <td>{new Date(complaint.created_at).toLocaleDateString(lang)}</td>
@@ -103,6 +132,9 @@ function ComplaintList() {
                     <Link className="btn secondary" to={`/employee/complaints/${complaint.id}`}>
                       <UiText source="فتح التفاصيل" />
                     </Link>
+                    <button type="button" className="btn secondary" onClick={() => void toggleArchive(complaint)}>
+                      {(complaint as Complaint & { is_archived?: boolean }).is_archived ? "استعادة" : "أرشفة"}
+                    </button>
                   </td>
                 </tr>
               ))}

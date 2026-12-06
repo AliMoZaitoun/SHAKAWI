@@ -1,24 +1,43 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Download,
   Eye,
   LockKeyhole,
   Search,
   Send,
   ShieldCheck,
 } from "lucide-react";
-import { Link } from "react-router-dom";
-import { useBranding } from "../../shared/branding/Branding";
+import { useEffect } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useResource } from "../../shared/api/hooks";
+import type { PublicAuthority } from "../../shared/api/types";
+import { setBrandAuthority, useBranding } from "../../shared/branding/Branding";
 import { HeroDecoration } from "./HeroDecoration";
 import { useI18n } from "../../shared/i18n/I18n";
 import "./HomePage.css";
 
 export function HomePage() {
   const { tText, lang } = useI18n();
+  const [searchParams] = useSearchParams();
+  const authorityId = searchParams.get("authority_id") ?? "";
+  const authority = useResource<PublicAuthority>(
+    authorityId ? `/complaints/public/authorities/${encodeURIComponent(authorityId)}` : "/complaints/public/authorities/0",
+    lang,
+    !!authorityId,
+  );
+  const scopeQuery = authorityId ? `?authority_id=${encodeURIComponent(authorityId)}` : "";
+  const qrUrl = `/api/v1/complaints/public/submit-qr.png${scopeQuery}`;
+  const qrDownloadUrl = `${qrUrl}${scopeQuery ? "&" : "?"}download=true`;
   const branding = useBranding();
   const heroArtStyle = branding?.hero_art_style ?? "flowing_lines";
   const heroImageOpacity = (branding?.hero_image_opacity ?? 85) / 100;
   const heroImageUrl = branding?.hero_image_url ?? "/static/images/citizen-home-syria-flag.jpg";
+
+  useEffect(() => {
+    setBrandAuthority(authorityId);
+    return () => setBrandAuthority("");
+  }, [authorityId]);
 
   return (
     <div className="citizen-home">
@@ -30,7 +49,7 @@ export function HomePage() {
           </div>
           <h1 id="citizen-home-title">
             <span>{tText("صوتك مسموع")}</span>
-            <span>{tText("ومسار شكواك واضح")}</span>
+            <span>{authority.data?.name ?? tText("ومسار شكواك واضح")}</span>
           </h1>
           <p className="citizen-hero-description">
             {tText(
@@ -38,15 +57,20 @@ export function HomePage() {
             )}
           </p>
           <div className="citizen-hero-actions">
-            <Link className="citizen-action citizen-action-primary" to="/complaints/new">
-              <span>{tText("تقديم شكوى")}</span>
-              <Send size={19} aria-hidden="true" />
-            </Link>
-            <Link className="citizen-action citizen-action-secondary" to="/track">
+            {(!authorityId || authority.data?.accepting_complaints !== false) && (
+              <Link className="citizen-action citizen-action-primary" to={`/complaints/new${scopeQuery}`}>
+                <span>{tText("تقديم شكوى")}</span>
+                <Send size={19} aria-hidden="true" />
+              </Link>
+            )}
+            <Link className="citizen-action citizen-action-secondary" to={`/track${scopeQuery}`}>
               <span>{tText("متابعة شكوى")}</span>
               <Search size={20} aria-hidden="true" />
             </Link>
           </div>
+          {authorityId && authority.data && !authority.data.accepting_complaints && (
+            <div className="status info" role="status">{tText("هذه الجهة لا تستقبل الشكاوى حاليًا.")}</div>
+          )}
           <div className="citizen-hero-assurance">
             <ShieldCheck size={17} aria-hidden="true" />
             <span>{tText("النشر العام اختياري ويحمي بياناتك الشخصية")}</span>
@@ -66,7 +90,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <Link className="citizen-transparency-link" to="/public">
+      <Link className="citizen-transparency-link" to={`/public${scopeQuery}`}>
         <span className="citizen-transparency-icon">
           <Eye size={26} aria-hidden="true" />
         </span>
@@ -82,6 +106,27 @@ export function HomePage() {
           {lang === "ar" ? <ArrowLeft size={21} /> : <ArrowRight size={21} />}
         </span>
       </Link>
+
+      <section className="citizen-qr-card" aria-labelledby="citizen-qr-title">
+        <div className="citizen-qr-copy">
+          <strong id="citizen-qr-title">
+            {tText(authorityId ? "رمز ورابط الصفحة العامة لهذه الهيئة" : "امسح الرمز لفتح نموذج تقديم الشكوى")}
+          </strong>
+          <span>{tText("يمكنك تنزيل رمز QR وطباعته أو مشاركته")}</span>
+          {authorityId && <a href={`${window.location.origin}/${scopeQuery}`} dir="ltr">{`${window.location.origin}/${scopeQuery}`}</a>}
+          <a className="btn secondary" href={qrDownloadUrl} download>
+            <Download size={16} aria-hidden="true" />
+            {tText("تنزيل رمز QR")}
+          </a>
+        </div>
+        <img
+          className="citizen-qr-image"
+          src={qrUrl}
+          alt={tText(authorityId ? "رمز QR للصفحة العامة لهذه الهيئة" : "رمز QR لفتح صفحة تقديم الشكوى")}
+          width={176}
+          height={176}
+        />
+      </section>
 
       <div className="citizen-privacy-note">
         <span className="citizen-privacy-icon">

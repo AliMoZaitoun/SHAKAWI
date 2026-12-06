@@ -13,3 +13,9 @@ Pillow
 pypdf
 alembic
 PyJWT
+
+openpyxl
+reportlab
+arabic-reshaper
+python-bidi
+qrcode[pil]

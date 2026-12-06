@@ -79,6 +79,21 @@ async function sendRequest(
   });
 }
 
+export async function authenticatedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  if ((!accessToken || accessTokenExpiresAt <= Date.now() + 30_000) && !(await refreshAccessToken())) {
+    throw new ApiError("انتهت جلسة الموظف. سجّل الدخول مجددًا.", 401, null);
+  }
+  let response = await sendRequest(path, init, undefined);
+  if (response.status === 401) {
+    const rejectedToken = accessToken;
+    accessToken = null;
+    accessTokenExpiresAt = 0;
+    if (!(await refreshAccessToken()) || accessToken === rejectedToken) return response;
+    response = await sendRequest(path, init, undefined);
+  }
+  return response;
+}
+
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const { body, language, ...init } = options;
   const headers = new Headers(init.headers);

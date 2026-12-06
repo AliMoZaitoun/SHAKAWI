@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.api.v1.endpoints import analytics, auth, citizens, complaints, public, recovery, evidence, complaint_types
+from app.api.v1.endpoints import analytics, auth, citizens, complaints, public, recovery, evidence, complaint_types, authority_settings
 from app.api.v1.endpoints import (
     access_admin, directorates, localization, foundations, file_settings, branding,
     print_templates,
@@ -88,6 +88,8 @@ async def security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
+    if request.url.path == "/complaints/mine":
+        response.headers["Referrer-Policy"] = "no-referrer"
     public_branding_images = {
         "/api/v1/branding/logo",
         "/api/v1/branding/hero-image",
@@ -109,6 +111,7 @@ app.include_router(directorates.router, prefix="/api/v1", tags=["Directorates"])
 app.include_router(localization.router, prefix="/api/v1", tags=["Languages and translations"])
 app.include_router(foundations.router, prefix="/api/v1", tags=["Private files, audit and history"])
 app.include_router(complaint_types.router, prefix="/api/v1", tags=["Complaint types"])
+app.include_router(authority_settings.router, prefix="/api/v1", tags=["Authority settings"])
 app.include_router(file_settings.router, prefix="/api/v1", tags=["File settings and retention"])
 app.include_router(branding.router, prefix="/api/v1", tags=["Site identity"])
 app.include_router(print_templates.router, prefix="/api/v1", tags=["Complaint print templates"])

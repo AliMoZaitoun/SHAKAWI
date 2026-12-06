@@ -6,18 +6,24 @@ from app.db.session import get_db
 from app.models.complaint import Complaint, ComplaintType, StatusEnum, PublicComplaintReport
 from app.core.security import _attempts
 import time
+from io import BytesIO
+
+from fastapi.responses import Response
 from app.services.public_complaints import public_complaint
 from app.services.translations import localized
 from app.schemas.public_review import ReportInput
 
 router = APIRouter()
+PUBLIC_TRANSPARENCY_STATUSES = (StatusEnum.IN_PROGRESS, StatusEnum.RESOLVED, StatusEnum.REJECTED)
 
 
 @router.post("/{complaint_id}/reports", status_code=201)
 def report_public_text(complaint_id: int, data: ReportInput, request: Request,
                        db: Session = Depends(get_db)):
     complaint = db.query(Complaint).filter(
-        Complaint.id == complaint_id, Complaint.is_public.is_(True)
+        Complaint.id == complaint_id,
+        Complaint.is_public.is_(True),
+        Complaint.status.in_(PUBLIC_TRANSPARENCY_STATUSES),
     ).first()
     if not complaint:
         raise HTTPException(404, "الشكوى العامة غير موجودة")
@@ -36,6 +42,56 @@ def report_public_text(complaint_id: int, data: ReportInput, request: Request,
     return {"message": "تم استلام البلاغ للمراجعة. لا يؤدي البلاغ وحده إلى إخفاء النصوص."}
 
 
+@router.get("/submit-qr.png")
+def submit_qr(request: Request, download: bool = False, authority_id: int | None = None,
+              db: Session = Depends(get_db)):
+    """Return a QR code for the global submission form or a scoped authority page."""
+    import qrcode
+
+    target_path = "/complaints/new"
+    filename = "submit-complaint-qr.png"
+    if authority_id is not None:
+        from app.models.access import Directorate
+        if db.get(Directorate, authority_id) is None:
+            raise HTTPException(404, "الهيئة غير موجودة")
+        target_path = f"/?authority_id={authority_id}"
+        filename = f"authority-{authority_id}-qr.png"
+    target = str(request.base_url).rstrip("/") + target_path
+    image = qrcode.make(target, box_size=8, border=4)
+    output = BytesIO()
+    image.save(output, format="PNG")
+    headers = {}
+    if download:
+        headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return Response(content=output.getvalue(), media_type="image/png", headers=headers)
+
+
+@router.get("/authorities/{directorate_id}")
+def public_authority(directorate_id: int, db: Session = Depends(get_db)):
+    from app.models.access import Directorate
+    from app.services.authority_access import available_subtree_ids, directorate_available
+    from app.services.translations import localized
+    from app.api.v1.endpoints.directorates import serialize
+
+    row = db.get(Directorate, directorate_id)
+    if row is None:
+        raise HTTPException(404, "الهيئة غير موجودة")
+    available_ids = available_subtree_ids(db, directorate_id)
+    descendants = []
+    if available_ids:
+        for item in db.query(Directorate).filter(Directorate.id.in_(available_ids)).order_by(Directorate.id):
+            if item.id != directorate_id:
+                descendants.append(serialize(item))
+    return {
+        "id": row.id,
+        "parent_id": row.parent_id,
+        **localized(row),
+        "is_main_authority": row.parent_id is None,
+        "accepting_complaints": directorate_available(db, row.id),
+        "descendants": descendants,
+    }
+
+
 @router.get("")
 @router.get("/")
 def public_list(page: int = Query(1, ge=1), page_size: int = Query(12, ge=1, le=50),
@@ -43,10 +99,23 @@ def public_list(page: int = Query(1, ge=1), page_size: int = Query(12, ge=1, le=
                 complaint_type_id: int | None = Query(None, ge=1),
                 status: StatusEnum | None = None,
                 directorate_id: int | None = Query(None, ge=1),
+                authority_id: int | None = None,
                 db: Session = Depends(get_db)):
     from app.services.access_admin import directorate_or_422
     directorate_or_422(db, directorate_id, active=False)
-    query = db.query(Complaint).filter(Complaint.is_public.is_(True))
+    authority_scope = None
+    if authority_id is not None:
+        from app.models.access import Directorate
+        from app.services.authority_access import subtree_ids
+        if db.get(Directorate, authority_id) is None:
+            raise HTTPException(404, "الهيئة غير موجودة")
+        authority_scope = subtree_ids(db, authority_id)
+        if directorate_id is not None and directorate_id not in authority_scope:
+            raise HTTPException(422, "المديرية خارج نطاق هذه الهيئة")
+    visible_statuses = PUBLIC_TRANSPARENCY_STATUSES
+    query = db.query(Complaint).filter(
+        Complaint.is_public.is_(True), Complaint.status.in_(visible_statuses)
+    )
     if complaint_type_id is not None:
         query = query.filter(Complaint.complaint_type_id == complaint_type_id)
     if category:
@@ -59,9 +128,14 @@ def public_list(page: int = Query(1, ge=1), page_size: int = Query(12, ge=1, le=
             category_filter = or_(category_filter, Complaint.complaint_type_id.in_(matching_type_ids))
         query = query.filter(category_filter)
     if status:
-        query = query.filter(Complaint.status == status)
+        if status not in visible_statuses:
+            query = query.filter(Complaint.id == -1)
+        else:
+            query = query.filter(Complaint.status == status)
     if directorate_id is not None:
         query = query.filter(Complaint.directorate_id == directorate_id)
+    elif authority_scope is not None:
+        query = query.filter(Complaint.directorate_id.in_(authority_scope)) if authority_scope else query.filter(Complaint.id == -1)
     total = query.count()
     rows = query.options(selectinload(Complaint.notes), selectinload(Complaint.citizen)).order_by(
         Complaint.created_at.desc(), Complaint.id.desc()
@@ -74,10 +148,20 @@ def public_list(page: int = Query(1, ge=1), page_size: int = Query(12, ge=1, le=
 
 
 @router.get("/{complaint_id}")
-def public_detail(complaint_id: int, db: Session = Depends(get_db)):
-    complaint = db.query(Complaint).filter(
-        Complaint.id == complaint_id, Complaint.is_public.is_(True)
-    ).first()
+def public_detail(complaint_id: int, authority_id: int | None = None,
+                  db: Session = Depends(get_db)):
+    query = db.query(Complaint).filter(
+        Complaint.id == complaint_id,
+        Complaint.is_public.is_(True),
+        Complaint.status.in_(PUBLIC_TRANSPARENCY_STATUSES),
+    )
+    if authority_id is not None:
+        from app.models.access import Directorate
+        from app.services.authority_access import subtree_ids
+        if db.get(Directorate, authority_id) is None:
+            raise HTTPException(404, "الهيئة غير موجودة")
+        query = query.filter(Complaint.directorate_id.in_(subtree_ids(db, authority_id)))
+    complaint = query.first()
     if not complaint:
         raise HTTPException(404, "الشكوى العامة غير موجودة")
     return public_complaint(complaint)

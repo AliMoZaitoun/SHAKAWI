@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../shared/api/client";
+import { downloadFile } from "../../shared/api/download";
 import { useResource, useSession } from "../../shared/api/hooks";
 import type { Directorate } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
@@ -69,6 +70,20 @@ export function Statistics() {
           )}
         </header>
 
+        <div className="row" style={{ marginBottom: 12 }}>
+          <button
+            type="button"
+            className="btn secondary"
+            onClick={() =>
+              void downloadFile(
+                `/analytics/export.pdf${query ? `?${query}` : ""}`,
+                "statistics.pdf",
+              ).catch(() => undefined)
+            }
+          >
+            تنزيل الإحصاءات PDF
+          </button>
+        </div>
         <form
           className="statistics-filters"
           onSubmit={(event) => {

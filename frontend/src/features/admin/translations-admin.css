@@ -1,0 +1,5 @@
+.translation-tabs { display:flex; gap:8px; margin: 0 0 18px; border-bottom:1px solid var(--line,#dfe6df); }
+.translation-tabs button { border:0; border-bottom:2px solid transparent; padding:10px 14px; background:transparent; color:var(--muted,#65756b); font:inherit; cursor:pointer; }
+.translation-tabs button.active { border-bottom-color:var(--brand,#2e6a46); color:var(--brand,#2e6a46); font-weight:700; }
+.languages-panel { display:grid; gap:16px; }
+.languages-panel .form-grid { margin-top:0; }

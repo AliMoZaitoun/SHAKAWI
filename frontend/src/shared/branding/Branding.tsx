@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { MessageSquareText } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { useResource } from "../api/hooks";
 
 export const DEFAULT_BRAND_COLORS = {
@@ -24,6 +25,7 @@ export type BrandingData = {
   logo_url: string | null;
   logo_version: number;
   updated_at: string | null;
+  identity_name?: string | null;
 };
 
 function rgb(color: string) {
@@ -81,8 +83,23 @@ export function applyBranding(data: BrandingData) {
   root.style.setProperty("--sidebar-item-ink", readableForeground(safeColors.sidebar_item_bg));
 }
 
+const AUTHORITY_BRAND_KEY = "shakwa-brand-authority";
+
+export function setBrandAuthority(directorateId: string) {
+  if (directorateId) localStorage.setItem(AUTHORITY_BRAND_KEY, directorateId);
+  else localStorage.removeItem(AUTHORITY_BRAND_KEY);
+  window.dispatchEvent(new Event("shakwa-brand-authority-change"));
+}
+
 export function useBranding() {
-  const branding = useResource<BrandingData>("/branding", "ar");
+  const [directorateId, setDirectorateId] = useState(() => localStorage.getItem(AUTHORITY_BRAND_KEY) ?? "");
+  useEffect(() => {
+    const refresh = () => setDirectorateId(localStorage.getItem(AUTHORITY_BRAND_KEY) ?? "");
+    window.addEventListener("shakwa-brand-authority-change", refresh);
+    return () => window.removeEventListener("shakwa-brand-authority-change", refresh);
+  }, []);
+  const path = directorateId ? `/branding?directorate_id=${encodeURIComponent(directorateId)}` : "/branding";
+  const branding = useResource<BrandingData>(path, "ar");
   useEffect(() => {
     if (branding.data) applyBranding(branding.data);
   }, [branding.data]);
@@ -90,6 +107,11 @@ export function useBranding() {
 }
 
 export function BrandingRuntime() {
+  const location = useLocation();
+  useEffect(() => {
+    const authorityId = new URLSearchParams(location.search).get("authority_id") ?? "";
+    setBrandAuthority(authorityId);
+  }, [location.pathname, location.search]);
   useBranding();
   return null;
 }

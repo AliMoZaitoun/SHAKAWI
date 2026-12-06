@@ -1,8 +1,10 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../shared/api/client";
-import { useDirectorates } from "../../shared/api/hooks";
+import { useDirectorates, useResource } from "../../shared/api/hooks";
+import { setBrandAuthority } from "../../shared/branding/Branding";
+import type { PublicAuthority } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
 import { FormField as Field } from "../../shared/ui/FormField";
 import { UiText } from "../../shared/i18n/UiText";
@@ -11,15 +13,27 @@ import { CitizenLoadError, PublicPageData, statusText } from "./shared";
 
 export function PublicPage() {
   const { lang, tText } = useI18n();
+  const [searchParams] = useSearchParams();
+  const authorityId = searchParams.get("authority_id") ?? "";
+  const authority = useResource<PublicAuthority>(
+    authorityId ? `/complaints/public/authorities/${encodeURIComponent(authorityId)}` : "/complaints/public/authorities/0",
+    lang,
+    !!authorityId,
+  );
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
-  const [category, setCategory] = useState("");
   const [directorate, setDirectorate] = useState("");
-  const directorates = useDirectorates(lang);
+  const directorates = useDirectorates(lang, authorityId || undefined);
   const params = new URLSearchParams({ page: String(page), page_size: "12" });
+  if (authorityId) params.set("authority_id", authorityId);
   if (status) params.set("status", status);
-  if (category) params.set("category", category);
   if (directorate) params.set("directorate_id", directorate);
+  useEffect(() => {
+    setPage(1);
+    setDirectorate("");
+    if (authorityId) setBrandAuthority(authorityId);
+    return () => { if (authorityId) setBrandAuthority(""); };
+  }, [authorityId]);
   const query = useQuery({
     queryKey: ["public", params.toString(), lang],
     queryFn: () => api<PublicPageData>(`/complaints/public?${params}`, { language: lang }),
@@ -31,7 +45,7 @@ export function PublicPage() {
       <header style={{ marginBottom: 20 }}>
         <span className="eyebrow">OPEN RECORDS · PUBLIC VIEW</span>
         <h1 style={{ color: "var(--brand-dark)" }}>
-          <UiText source="الشكاوى المنشورة" />
+          <UiText source="الشكاوى المنشورة" />{authority.data ? ` — ${authority.data.name}` : ""}
         </h1>
         <p className="muted">
           {tText(
@@ -40,7 +54,7 @@ export function PublicPage() {
         </p>
       </header>
       <div className="panel">
-        <div className="form-grid">
+        <div className="form-grid public-filters">
           <Field label="الحالة">
             <select
               className="field"
@@ -53,24 +67,14 @@ export function PublicPage() {
               <option value="">
                 <UiText source="جميع الحالات" />
               </option>
-              {["PENDING", "IN_PROGRESS", "RESOLVED", "REJECTED"].map((item) => (
+              {["IN_PROGRESS", "RESOLVED", "REJECTED"].map((item) => (
                 <option key={item} value={item}>
                   {statusText(item, lang)}
                 </option>
               ))}
             </select>
           </Field>
-          <Field label="التصنيف">
-            <input
-              className="field"
-              value={category}
-              onChange={(event) => {
-                setPage(1);
-                setCategory(event.target.value);
-              }}
-              placeholder={tText("اكتب التصنيف")}
-            />
-          </Field>
+
           <Field label="الجهة">
             <select
               className="field"
@@ -81,7 +85,7 @@ export function PublicPage() {
               }}
             >
               <option value="">
-                <UiText source="كل الجهات" />
+                <UiText source={authorityId ? "كل الجهات التابعة لهذه الجهة" : "كل الجهات"} />
               </option>
               {directorates.data?.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -105,7 +109,7 @@ export function PublicPage() {
           <>
             <div className="grid grid-two" style={{ marginTop: 18 }}>
               {query.data.items.map((item) => (
-                <Link to={`/public/${item.id}`} className="panel" key={item.id}>
+                <Link to={`/public/${item.id}${authorityId ? `?authority_id=${encodeURIComponent(authorityId)}` : ""}`} className="panel" key={item.id}>
                   <div className="row" style={{ justifyContent: "space-between" }}>
                     <span className="badge">{statusText(item.status, lang)}</span>
                     <span className="muted">

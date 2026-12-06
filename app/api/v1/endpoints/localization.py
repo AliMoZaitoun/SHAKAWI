@@ -1,10 +1,10 @@
 """Language/translation management independent of future React presentation."""
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 from app.db.session import get_db
-from app.models.foundations import Language, UserLanguage
+from app.models.foundations import Language, UiTranslation, UserLanguage
 from app.core.security import current_employee, employee_if_authenticated, owns_citizen
 from app.models.user import Citizen
 from app.services.access import require_permission
@@ -48,6 +48,13 @@ def language_row(db, code):
 def languages(db: Session = Depends(get_db)):
     return [{"code": row.code, "name": row.name, "direction": row.direction}
             for row in db.query(Language).filter_by(is_active=True).order_by(Language.code)]
+
+
+@router.get("/ui-translations")
+def ui_translations(language: str = "ar", db: Session = Depends(get_db)):
+    language_row(db, language)
+    rows = db.query(UiTranslation).filter_by(language_code=language).all()
+    return {"language": language, "translations": {row.source_text: row.translated_text for row in rows}}
 
 
 @router.get("/admin/languages")
@@ -167,3 +174,33 @@ def set_preference(data: PreferenceInput, request: Request, db: Session = Depend
         db.add(UserLanguage(user_id=user_id, language_code=data.language_code))
     db.commit()
     return {"language_code": data.language_code}
+
+
+@router.get("/admin/translations-template.xlsx")
+def translations_template(language: str = "en", actor=Depends(manage), db: Session = Depends(get_db)):
+    from fastapi.responses import Response
+    from app.services import translation_excel
+    language_row(db, language)
+    return Response(translation_excel.export_template(db, language),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="translations-{language}.xlsx"',
+                             "Cache-Control": "no-store"})
+
+
+@router.post("/admin/translations-template.xlsx")
+async def upload_translations(file: UploadFile = File(...), dry_run: bool = False,
+                              actor=Depends(manage), db: Session = Depends(get_db)):
+    from app.services import translation_excel
+    content = await file.read(5 * 1024 * 1024 + 1)
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(413, "الملف كبير جدًا")
+    rows, errors = translation_excel.validate_import(db, content)
+    if errors:
+        # Validation failed: nothing is saved.
+        raise HTTPException(422, {"message": "فشل التحقق؛ لم يُحفظ شيء", "errors": errors[:100]})
+    if dry_run:
+        return {"valid_rows": len(rows), "saved": 0}
+    begin_change(db, actor)
+    saved = translation_excel.apply_import(db, rows)
+    finish_change(db, actor, "translation.import", "translations", "excel", {"rows": saved})
+    return {"valid_rows": saved, "saved": saved}

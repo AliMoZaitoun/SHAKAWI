@@ -20,8 +20,9 @@ export function useAction<Input, Output>(path: string, method = "POST") {
 export function useSession() {
   return useResource<SessionEmployee>("/auth/me");
 }
-export function useDirectorates(language = "ar") {
-  return useResource<Directorate[]>("/directorates", language);
+export function useDirectorates(language = "ar", authorityId?: string | number) {
+  const scope = authorityId ? `?authority_id=${encodeURIComponent(authorityId)}` : "";
+  return useResource<Directorate[]>(`/directorates${scope}`, language);
 }
 export function useLanguages() {
   return useResource<Language[]>("/languages");

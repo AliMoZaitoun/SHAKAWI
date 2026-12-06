@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { setBrandAuthority } from "../../shared/branding/Branding";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Check, Clipboard, Upload } from "lucide-react";
 import { api, upload } from "../../shared/api/client";
 import { useDirectorates, useResource } from "../../shared/api/hooks";
-import type { Citizen, Complaint, ComplaintInput, ComplaintType } from "../../shared/api/types";
+import type { Citizen, Complaint, ComplaintInput, ComplaintType, PublicAuthority } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
 import { formatDuration } from "../../shared/formatDuration";
 import { FormField as Field } from "../../shared/ui/FormField";
@@ -12,8 +13,14 @@ import { CitizenLoadError } from "./shared";
 
 export function NewComplaintPage() {
   const { lang, tText } = useI18n();
-  const directorates = useDirectorates(lang);
-  const complaintTypes = useResource<ComplaintType[]>("/complaint-types", lang);
+  const [searchParams] = useSearchParams();
+  const authorityScopeId = searchParams.get("authority_id");
+  const scopedAuthority = useResource<PublicAuthority>(
+    authorityScopeId ? `/complaints/public/authorities/${encodeURIComponent(authorityScopeId)}` : "/complaints/public/authorities/0",
+    lang,
+    !!authorityScopeId,
+  );
+  const directorates = useDirectorates(lang, authorityScopeId ?? undefined);
   const [step, setStep] = useState(1);
   const [form, setForm] = useState({
     first_name: "",
@@ -23,19 +30,45 @@ export function NewComplaintPage() {
     title: "",
     details: "",
     complaint_type_id: "",
-    directorate_id: "",
+    directorate_id: authorityScopeId ?? "",
     is_public: false,
   });
+  const complaintTypes = useResource<ComplaintType[]>(
+    form.directorate_id ? `/complaint-types?directorate_id=${form.directorate_id}` : "/complaint-types?directorate_id=0",
+    lang,
+    !!form.directorate_id,
+  );
   const [idPhoto, setIdPhoto] = useState<File | null>(null);
   const [idPhotoUploaded, setIdPhotoUploaded] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [citizenId, setCitizenId] = useState<number | null>(null);
   const [complaint, setComplaint] = useState<Complaint | null>(null);
+  const [portalUrl, setPortalUrl] = useState("");
+  const [portalError, setPortalError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [createdId, setCreatedId] = useState<number | null>(null);
   const set = (name: keyof typeof form, value: string | boolean) =>
     setForm((previous) => ({ ...previous, [name]: value }));
+
+  async function issuePortalLink() {
+    setPortalError("");
+    try {
+      const result = await api<{ token: string }>("/citizens/portal/link", { method: "POST" });
+      setPortalUrl(`${window.location.origin}/complaints/mine#token=${encodeURIComponent(result.token)}`);
+    } catch (cause) {
+      setPortalError(cause instanceof Error ? cause.message : tText("تعذر إنشاء رابط الشكاوى."));
+    }
+  }
+
+  useEffect(() => {
+    if (!authorityScopeId) {
+      setBrandAuthority("");
+      return;
+    }
+    setForm((previous) => ({ ...previous, directorate_id: authorityScopeId, complaint_type_id: "" }));
+    setBrandAuthority(authorityScopeId);
+  }, [authorityScopeId]);
 
   async function send() {
     setBusy(true);
@@ -56,7 +89,12 @@ export function NewComplaintPage() {
         setCitizenId(person.id);
       }
       if (idPhoto && savedCitizen && !idPhotoUploaded) {
-        await upload(`/citizens/${savedCitizen}/id-image/`, idPhoto);
+        try {
+          await upload(`/citizens/${savedCitizen}/id-image/?directorate_id=${form.directorate_id}`, idPhoto);
+        } catch (cause) {
+          setStep(1); // let the citizen pick another photo
+          throw cause;
+        }
         setIdPhotoUploaded(true);
       }
       let savedComplaint = createdId;
@@ -76,6 +114,7 @@ export function NewComplaintPage() {
         setCreatedId(result.id);
         setComplaint(result);
       }
+      if (savedCitizen && savedComplaint && !portalUrl) await issuePortalLink();
       for (const file of [...files]) {
         await upload(`/complaints/${savedComplaint}/attachments/`, file);
         setFiles((pending) => pending.filter((item) => item !== file));
@@ -85,6 +124,18 @@ export function NewComplaintPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (authorityScopeId && scopedAuthority.data && !scopedAuthority.data.accepting_complaints) {
+    return (
+      <div className="panel" role="status">
+        <h1><UiText source="الجهة لا تستقبل الشكاوى حاليًا" /></h1>
+        <p className="muted">{scopedAuthority.data.name}</p>
+        <Link className="btn secondary" to={`/?authority_id=${encodeURIComponent(authorityScopeId)}`}>
+          <UiText source="العودة إلى صفحة الجهة" />
+        </Link>
+      </div>
+    );
   }
 
   if (complaint && !error && !busy && files.length === 0) {
@@ -100,6 +151,32 @@ export function NewComplaintPage() {
         <p className="muted">
           <UiText source="احتفظ برمز المتابعة الخاص. لا يمكن استعادته من هذه الصفحة." />
         </p>
+        <section className="status info" aria-label={tText("رابط جميع الشكاوى")}>
+          <b><UiText source="رابط جميع شكاويك" /></b>
+          <p className="muted">
+            <UiText source="يظل هذا الرابط نفسه عند تقديم شكاوى أخرى. لا تشاركه مع أحد لأنه يتيح عرض جميع شكاويك." />
+          </p>
+          {portalUrl ? (
+            <>
+              <a href={portalUrl} dir="ltr" data-testid="citizen-complaints-link">{portalUrl}</a>
+              <div className="row" style={{ marginTop: 8 }}>
+                <Link className="btn secondary" to={portalUrl.replace(window.location.origin, "")}>
+                  <UiText source="عرض جميع الشكاوى" />
+                </Link>
+                <button className="btn secondary" type="button" onClick={() => void navigator.clipboard?.writeText(portalUrl)}>
+                  <Clipboard size={16} /> <UiText source="نسخ الرابط" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {portalError && <p role="alert">{portalError}</p>}
+              <button className="btn secondary" type="button" onClick={() => void issuePortalLink()}>
+                <UiText source="إنشاء رابط الشكاوى" />
+              </button>
+            </>
+          )}
+        </section>
         <div className="status info code" dir="ltr">
           {complaint.tracking_code}
         </div>
@@ -109,6 +186,19 @@ export function NewComplaintPage() {
         >
           <Clipboard size={16} />
           <UiText source="نسخ الرمز" />
+        </button>
+        <div className="status info" dir="ltr" data-testid="tracking-link">
+          {`${window.location.origin}/track?code=${encodeURIComponent(complaint.tracking_code)}`}
+        </div>
+        <button
+          className="btn secondary"
+          onClick={() =>
+            void navigator.clipboard?.writeText(
+              `${window.location.origin}/track?code=${encodeURIComponent(complaint.tracking_code)}`,
+            )
+          }
+        >
+          <Clipboard size={16} /> نسخ رابط التتبع
         </button>
         <Link className="btn" to="/track">
           <UiText source="فتح المتابعة" />
@@ -164,7 +254,10 @@ export function NewComplaintPage() {
             setStep(2);
           }}
         >
-          <Field label="الاسم الأول">
+          <p className="muted full">
+            <UiText source="أدخل اسمك الثلاثي كما هو في الهوية: الاسم الأول والأوسط في الحقل الأول، واسم العائلة في الثاني." />
+          </p>
+          <Field label="الاسم الأول والأوسط">
             <input
               required
               minLength={2}
@@ -251,7 +344,12 @@ export function NewComplaintPage() {
               className="field"
               required
               value={form.directorate_id}
-              onChange={(event) => set("directorate_id", event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value;
+                set("directorate_id", next);
+                set("complaint_type_id", "");
+                setBrandAuthority(next);
+              }}
             >
               <option value="">
                 <UiText source="اختر جهة" />
@@ -300,12 +398,12 @@ export function NewComplaintPage() {
                 <div className="status info" style={{ marginTop: 10 }}>
                   {selected.description && <p>{selected.description}</p>}
                   <b>{tText("المدة التقديرية")}: </b>
-                  {selected.code === "other"
+                  {selected.is_system
                     ? tText("لا توجد مهلة تقديرية لهذا النوع.")
                     : selected.sla_duration_minutes
                       ? formatDuration(selected.sla_duration_minutes, lang)
                       : tText("لم تُحدد المدة لهذا النوع بعد.")}
-                  {selected.code !== "other" && selected.sla_duration_minutes && (
+                  {!selected.is_system && selected.sla_duration_minutes && (
                     <small className="muted" style={{ display: "block" }}>
                       {tText("مدة متواصلة من وقت تقديم الشكوى، وليست أيام دوام.")}
                     </small>

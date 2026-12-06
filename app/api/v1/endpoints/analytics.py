@@ -82,3 +82,19 @@ def analytics(start_date: date | None = None, end_date: date | None = None,
             "dates": "الفلترة حسب تاريخ تقديم الشكوى بتوقيت UTC، شاملة يوم البداية والنهاية",
         },
     }
+
+
+@router.get("/export.pdf")
+def analytics_pdf(start_date: date | None = None, end_date: date | None = None,
+                  directorate_id: int | None = Query(None, ge=1),
+                  employee=Depends(current_employee), db: Session = Depends(get_db)):
+    from fastapi.responses import Response
+    from app.services import exports
+
+    data = analytics(start_date, end_date, directorate_id, employee, db)
+    return Response(
+        exports.statistics_pdf(data, employee.full_name),
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="statistics.pdf"',
+                 "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
+    )

@@ -23,6 +23,24 @@ class ComplaintService:
             complaint_type = db.get(ComplaintType, complaint_in.complaint_type_id)
             if not complaint_type or not complaint_type.is_active:
                 raise HTTPException(422, "نوع الشكوى غير موجود أو غير مفعّل")
+            from app.models.access import Directorate
+            selected = db.get(Directorate, complaint_in.directorate_id)
+            if selected is None:
+                raise HTTPException(422, "الجهة المختارة غير موجودة")
+            ancestors = []
+            current = selected
+            visited = set()
+            while current is not None and current.id not in visited:
+                visited.add(current.id)
+                ancestors.append(current.id)
+                current = current.parent
+            directly_assigned = complaint_type.directorate_id == selected.id
+            inherited_from_ancestor = (
+                complaint_type.inherit_to_children
+                and complaint_type.directorate_id in ancestors[1:]
+            )
+            if not directly_assigned and not inherited_from_ancestor:
+                raise HTTPException(422, "نوع الشكوى غير متاح للجهة المختارة")
             # Keep the Arabic label as a stable compatibility snapshot for old
             # reports. New clients use complaint_type_id and localized metadata.
             category = complaint_type.name

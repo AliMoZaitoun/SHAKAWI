@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../../shared/api/client";
+import { useSession } from "../../shared/api/hooks";
 import { useI18n } from "../../shared/i18n/I18n";
 import { StaffGate } from "./StaffGate";
 
@@ -10,6 +11,7 @@ export function EmployeeAccount() {
   const [confirm, setConfirm] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const session = useSession();
 
   return (
     <StaffGate required={null}>
@@ -19,6 +21,24 @@ export function EmployeeAccount() {
         <p className="muted">
           {tText("استخدم كلمة مرور من 12 محرفًا على الأقل. لا تحفظها في المتصفح.")}
         </p>
+        {session.data && (
+          <div className="status info" style={{ marginBottom: 16 }} data-testid="account-details">
+            <div><b>الاسم:</b> {session.data.full_name}</div>
+            <div><b>اسم المستخدم:</b> <span dir="ltr">{session.data.username}</span></div>
+            <div>
+              <b>الأدوار:</b>{" "}
+              {session.data.roles?.length
+                ? session.data.roles.map((r) => r.name).join("، ")
+                : session.data.role}
+            </div>
+            <div>
+              <b>النطاق:</b>{" "}
+              {Object.values(session.data.permissions ?? {}).some((x) => x.directorate_ids === null)
+                ? "كل الهيئات"
+                : "هيئات محددة"}
+            </div>
+          </div>
+        )}
         <form
           onSubmit={async (event) => {
             event.preventDefault();

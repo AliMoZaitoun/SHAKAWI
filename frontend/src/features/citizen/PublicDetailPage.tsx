@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { api } from "../../shared/api/client";
@@ -11,9 +11,12 @@ import { CitizenLoadError, PanelLoading, PublicComplaint, statusText } from "./s
 export function PublicDetailPage() {
   const { id } = useParams();
   const { lang, tText } = useI18n();
+  const [searchParams] = useSearchParams();
+  const authorityId = searchParams.get("authority_id") ?? "";
+  const authorityQuery = authorityId ? `?authority_id=${encodeURIComponent(authorityId)}` : "";
   const query = useQuery({
-    queryKey: ["public-detail", id, lang],
-    queryFn: () => api<PublicComplaint>(`/complaints/public/${id}`, { language: lang }),
+    queryKey: ["public-detail", id, authorityId, lang],
+    queryFn: () => api<PublicComplaint>(`/complaints/public/${id}${authorityQuery}`, { language: lang }),
     enabled: !!id,
     retry: false,
   });
@@ -35,7 +38,7 @@ export function PublicDetailPage() {
 
   return (
     <>
-      <Link className="btn secondary" to="/public">
+      <Link className="btn secondary" to={`/public${authorityQuery}`}>
         <ArrowRight size={16} />
         <UiText source="العودة للقائمة" />
       </Link>

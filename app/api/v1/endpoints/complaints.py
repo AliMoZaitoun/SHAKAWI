@@ -1,8 +1,11 @@
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, Response
+from app.services import exports
+from app.models.complaint import PriorityEnum
+from app.services.identity_check import result_data as identity_check_data
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.security import authorize_complaint, current_employee, is_bot, owns_citizen, require_bot, require_bot_owner, check_recovery_rate
@@ -55,6 +58,8 @@ def complaint_data(db, complaint, staff=False, employee=None):
         "details": complaint.details, "category": complaint_category_label(complaint),
         "complaint_type": complaint_snapshot_data(complaint),
         "is_public": complaint.is_public,
+        "is_archived": bool(complaint.is_archived),
+        "directorate_name": complaint.directorate.name if complaint.directorate else "",
         "public_review": review_data(complaint, staff and employee is not None
                                      and has_permission(employee, "public.review", complaint.directorate_id)),
         "priority": complaint.priority, "status": complaint.status,
@@ -72,6 +77,7 @@ def complaint_data(db, complaint, staff=False, employee=None):
         data["citizen"] = {
             "first_name": citizen.first_name, "last_name": citizen.last_name,
             "phone": citizen.phone, "national_id": citizen.national_id,
+            "identity_check": identity_check_data(db, citizen.id),
         } if citizen else None
     if not staff or (employee and has_permission(employee, "complaints.files.read", complaint.directorate_id)):
         for item, link in db.query(StoredFile, ComplaintFile).join(
@@ -128,15 +134,106 @@ def create_complaint(data: ComplaintCreate, request: Request, db: Session = Depe
     if not db.get(Citizen, data.citizen_id):
         raise HTTPException(404, "المواطن غير موجود")
     directorate_or_422(db, data.directorate_id)
+    from app.services.authority_access import directorate_available
+    if not directorate_available(db, data.directorate_id):
+        raise HTTPException(422, "الجهة غير متاحة حاليًا لتقديم الشكاوى")
     complaint = ComplaintService.create_complaint(db, data)
     return complaint_data(db, complaint)
 
 
-@router.get("/")
-def list_complaints(employee=Depends(current_employee), db: Session = Depends(get_db)):
-    query = db.query(Complaint).options(selectinload(Complaint.notes), selectinload(Complaint.citizen))
+def filtered_complaints(db, employee, status=None, complaint_type_id=None, category=None,
+                        date_from=None, date_to=None, priority=None, is_public=None,
+                        directorate_id=None, archived=None):
+    query = db.query(Complaint).options(
+        selectinload(Complaint.notes), selectinload(Complaint.citizen), selectinload(Complaint.directorate))
     query = scope_query(query, Complaint, employee, "complaints.view")
-    return [complaint_data(db, c, staff=True, employee=employee) for c in query.order_by(Complaint.id.desc()).all()]
+    if status:
+        query = query.filter(Complaint.status == status)
+    if priority:
+        query = query.filter(Complaint.priority == priority)
+    if complaint_type_id is not None:
+        query = query.filter(Complaint.complaint_type_id == complaint_type_id)
+    if category:
+        query = query.filter(Complaint.category == category)
+    if is_public is not None:
+        query = query.filter(Complaint.is_public.is_(is_public))
+    if directorate_id is not None:
+        query = query.filter(Complaint.directorate_id == directorate_id)
+    if archived is not None:
+        query = query.filter(Complaint.is_archived.is_(archived))
+    if date_from:
+        query = query.filter(Complaint.created_at >= datetime.combine(date_from, datetime.min.time(), timezone.utc))
+    if date_to:
+        query = query.filter(Complaint.created_at <= datetime.combine(date_to, datetime.max.time(), timezone.utc))
+    return query.order_by(Complaint.id.desc())
+
+
+def complaint_filters(status: StatusEnum | None = None, complaint_type_id: int | None = Query(None, ge=1),
+                      category: str | None = Query(None, max_length=150),
+                      date_from: date | None = None, date_to: date | None = None,
+                      priority: PriorityEnum | None = None, is_public: bool | None = None,
+                      directorate_id: int | None = Query(None, ge=1), archived: bool | None = None):
+    return dict(status=status, complaint_type_id=complaint_type_id, category=category,
+                date_from=date_from, date_to=date_to, priority=priority, is_public=is_public,
+                directorate_id=directorate_id, archived=archived)
+
+
+@router.get("/")
+def list_complaints(filters: dict = Depends(complaint_filters),
+                    employee=Depends(current_employee), db: Session = Depends(get_db)):
+    query = filtered_complaints(db, employee, **filters)
+    return [complaint_data(db, c, staff=True, employee=employee) for c in query.all()]
+
+
+def _download(content, filename, media_type):
+    return Response(content, media_type=media_type, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+
+
+@router.get("/export.xlsx")
+def export_xlsx(filters: dict = Depends(complaint_filters),
+                employee=Depends(current_employee), db: Session = Depends(get_db)):
+    rows = filtered_complaints(db, employee, **filters).all()
+    return _download(exports.complaints_xlsx(rows), "complaints.xlsx",
+                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@router.get("/export.pdf")
+def export_pdf(filters: dict = Depends(complaint_filters),
+               employee=Depends(current_employee), db: Session = Depends(get_db)):
+    rows = filtered_complaints(db, employee, **filters).all()
+    return _download(exports.complaints_pdf(rows), "complaints.pdf", "application/pdf")
+
+
+@router.get("/{complaint_id}/download.pdf")
+def download_complaint_pdf(complaint_id: int, employee=Depends(current_employee),
+                           db: Session = Depends(get_db)):
+    complaint = find_complaint(db, complaint_id)
+    authorize_complaint(employee, complaint)
+    notes = [n.note for n in sorted(complaint.notes, key=lambda n: n.id)
+             if n.audience == "public" and not n.is_internal]
+    return _download(exports.complaint_detail_pdf(complaint, notes),
+                     f"complaint-{complaint.id}.pdf", "application/pdf")
+
+
+def _set_archived(db, employee, complaint_id, value):
+    complaint = find_complaint(db, complaint_id)
+    authorize_complaint(employee, complaint, "complaints.update")
+    complaint.is_archived = value
+    complaint.archived_at = datetime.now(timezone.utc) if value else None
+    db.commit()
+    return {"id": complaint.id, "is_archived": value}
+
+
+@router.post("/{complaint_id}/archive")
+def archive_complaint(complaint_id: int, employee=Depends(current_employee), db: Session = Depends(get_db)):
+    return _set_archived(db, employee, complaint_id, True)
+
+
+@router.post("/{complaint_id}/unarchive")
+def unarchive_complaint(complaint_id: int, employee=Depends(current_employee), db: Session = Depends(get_db)):
+    return _set_archived(db, employee, complaint_id, False)
 
 
 @router.get("/track/{tracking_code}")
@@ -191,7 +288,7 @@ async def upload_attachment(complaint_id: int, request: Request, file: UploadFil
     if not is_bot(request) and not owns_citizen(request, complaint.citizen_id):
         employee = current_employee(request, db)
         authorize_complaint(employee, complaint, "complaints.update")
-    path = await save_upload(file, db)
+    path = await save_upload(file, db, directorate_id=complaint.directorate_id)
     item = Attachment(file_path=path, file_type=file.content_type or "unknown",
                       attachable_type="complaint", attachable_id=complaint_id)
     item._original_name = Path((file.filename or Path(path).name).replace("\\", "/")).name
@@ -234,7 +331,8 @@ async def update_status(complaint_id: int, new_status: StatusEnum,
         complaint.progress = 100
     elif complaint.progress == 100:
         complaint.progress = 0
-    if data.resolution_report is not None:
+    # Resolution details belong to resolved (100%) complaints only.
+    if data.resolution_report is not None and new_status == StatusEnum.RESOLVED:
         complaint.resolution_report = data.resolution_report
     if data.priority is not None:
         complaint.priority = data.priority

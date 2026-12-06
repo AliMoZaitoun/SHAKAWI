@@ -54,52 +54,111 @@ def request_data(row, staff=False):
     return data
 
 
-async def validate_files(files, db):
+def _validate_media(raw: bytes, mime: str):
+    if mime.startswith("image/"):
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", Image.DecompressionBombWarning)
+                with Image.open(io.BytesIO(raw)) as image:
+                    kind = image.format
+                    image.verify()
+                with Image.open(io.BytesIO(raw)) as image:
+                    image.load()
+            expected = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}.get(kind)
+            if expected != mime:
+                raise ValueError("image MIME does not match bytes")
+            return
+        except Exception:
+            raise HTTPException(415, "Image format is invalid")
+    if mime == "application/pdf":
+        try:
+            pdf = PdfReader(io.BytesIO(raw), strict=True)
+            if not raw.startswith(b"%PDF-") or pdf.is_encrypted or not pdf.pages:
+                raise ValueError("invalid PDF")
+            if re.search(rb"/(?:JavaScript|JS|Launch|EmbeddedFiles|OpenAction|AA)\b", raw):
+                raise ValueError("active PDF")
+            return
+        except Exception:
+            raise HTTPException(415, "PDF document is invalid or contains active features")
+    if mime in {"text/plain", "text/csv", "application/rtf", "text/rtf"}:
+        if mime in {"application/rtf", "text/rtf"} and not raw.lstrip().startswith(b"{\\rtf"):
+            raise HTTPException(415, "RTF file signature is invalid")
+        try:
+            decoded = raw.decode("utf-8-sig")
+            if any(ord(char) < 9 or (13 < ord(char) < 32) for char in decoded):
+                raise ValueError("binary control characters")
+            return
+        except Exception:
+            raise HTTPException(415, "Text document must be valid UTF-8")
+    if mime in {"application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint"}:
+        if not raw.startswith(bytes.fromhex("D0CF11E0A1B11AE1")):
+            raise HTTPException(415, "Office document signature is invalid")
+        return
+    office_members = {
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "word/document.xml",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xl/workbook.xml",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": "ppt/presentation.xml",
+        "application/vnd.oasis.opendocument.text": "content.xml",
+        "application/vnd.oasis.opendocument.spreadsheet": "content.xml",
+        "application/vnd.oasis.opendocument.presentation": "content.xml",
+    }
+    if mime in office_members:
+        import zipfile
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                names = set(archive.namelist())
+                expected = office_members[mime]
+                if expected not in names or any(name.startswith("/") or ".." in Path(name).parts for name in names):
+                    raise ValueError("invalid office archive")
+            return
+        except Exception:
+            raise HTTPException(415, "Office document package is invalid")
+    if mime in {"audio/ogg", "audio/mpeg", "audio/mp4", "audio/wav", "video/mp4", "video/webm", "video/quicktime"}:
+        if mime == "audio/ogg":
+            valid = raw.startswith(b"OggS")
+        elif mime == "audio/mpeg":
+            valid = raw.startswith(b"ID3") or (len(raw) > 1 and raw[0] == 255 and raw[1] & 224 == 224)
+        elif mime == "audio/wav":
+            valid = raw.startswith(b"RIFF") and raw[8:12] == b"WAVE"
+        elif mime == "video/webm":
+            valid = raw.startswith(bytes.fromhex("1A45DFA3"))
+        else:
+            valid = len(raw) >= 12 and raw[4:8] == b"ftyp"
+            if mime == "video/quicktime":
+                valid = valid and raw[8:12] in {b"qt  ", b"qt  "}
+        if not valid:
+            raise HTTPException(415, "Media file signature does not match its declared type")
+        return
+    raise HTTPException(415, "Unsupported file type")
+
+
+async def validate_files(files, db, directorate_id=None, identity_only=False):
+    from app.services.uploads import ALLOWED_TYPES, IMAGE_TYPES
     if len(files) > 5:
-        raise HTTPException(422, "يسمح بخمسة ملفات كحد أقصى لكل رد")
+        raise HTTPException(422, "No more than five attachments are allowed")
     validated = []
     try:
         for file in files:
-            name = file.filename or "ملف"
+            name = file.filename or "attachment"
             if len(name) > 120 or "/" in name or "\\" in name or any(ord(c) < 32 for c in name):
-                raise HTTPException(422, "اسم الملف غير صالح")
+                raise HTTPException(422, "Invalid file name")
+            mime = file.content_type or ""
+            allowed = IMAGE_TYPES if identity_only else ALLOWED_TYPES
+            if mime not in allowed:
+                raise HTTPException(415, "Only supported images, audio, video and document formats are accepted")
+            suffix = allowed[mime]
+            extension = Path(name).suffix.lower()
+            if extension != suffix and not (mime == "image/jpeg" and extension in {".jpeg", ".jfif"}):
+                raise HTTPException(415, "File extension does not match its MIME type")
             raw = await file.read(HARD_MAX_BYTES + 1)
             if not raw:
-                raise HTTPException(413, f"{name}: الملف فارغ")
+                raise HTTPException(413, f"{name}: empty file")
             if len(raw) > HARD_MAX_BYTES:
-                raise HTTPException(
-                    413, f"{name}: يتجاوز الحد الأعلى المدعوم ({format_file_limit(HARD_MAX_BYTES)})"
-                )
-            kind = None
-            try:
-                if raw.startswith(b"%PDF-"):
-                    pdf = PdfReader(io.BytesIO(raw), strict=True)
-                    if pdf.is_encrypted or not pdf.pages:
-                        raise ValueError("encrypted or empty")
-                    # Reject active PDF features; downloads are still attachment-only.
-                    if re.search(rb"/(?:JavaScript|JS|Launch|EmbeddedFiles|OpenAction|AA)\b", raw):
-                        raise ValueError("active PDF")
-                    kind = "PDF"
-                else:
-                    with warnings.catch_warnings():
-                        warnings.simplefilter("error", Image.DecompressionBombWarning)
-                        with Image.open(io.BytesIO(raw)) as image:
-                            kind = image.format
-                            image.verify()
-                        with Image.open(io.BytesIO(raw)) as image:
-                            image.load()
-                mime, suffix = TYPES[kind]
-            except Exception:
-                raise HTTPException(415, f"{name}: المحتوى ليس صورة JPEG/PNG/WebP أو PDF صالحًا")
-            if file.content_type != mime or Path(name).suffix.lower() not in {
-                suffix, ".jpeg" if kind == "JPEG" else suffix
-            }:
-                raise HTTPException(415, f"{name}: امتداد الملف ونوعه لا يطابقان محتواه")
-            limit = max_upload_bytes(db, mime)
+                raise HTTPException(413, f"{name}: exceeds system maximum ({format_file_limit(HARD_MAX_BYTES)})")
+            limit = max_upload_bytes(db, mime, directorate_id=directorate_id)
             if len(raw) > limit:
-                raise HTTPException(
-                    413, f"{name}: يتجاوز الحد المحدد لهذا النوع ({format_file_limit(limit)})"
-                )
+                raise HTTPException(413, f"{name}: exceeds this authority's limit ({format_file_limit(limit)})")
+            _validate_media(raw, mime)
             validated.append((name, mime, suffix, raw))
     finally:
         for file in files:

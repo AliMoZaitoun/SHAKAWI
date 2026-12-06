@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { Languages, Pencil, Plus, Tags } from "lucide-react";
+import { Pencil, Plus, Search, Tags, Trash2 } from "lucide-react";
 import { api } from "../../shared/api/client";
-import { useResource } from "../../shared/api/hooks";
-import type { ComplaintType } from "../../shared/api/types";
+import { useResource, useSession } from "../../shared/api/hooks";
+import type { ComplaintType, Directorate } from "../../shared/api/types";
 import { formatDuration } from "../../shared/formatDuration";
 import { useI18n } from "../../shared/i18n/I18n";
 import { UiText } from "../../shared/i18n/UiText";
@@ -16,6 +16,8 @@ type FormState = {
   description: string;
   amount: string;
   unit: DurationUnit;
+  directorate_id: string;
+  inherit_to_children: boolean;
   is_active: boolean;
 };
 
@@ -24,6 +26,8 @@ const blank: FormState = {
   description: "",
   amount: "",
   unit: "days",
+  directorate_id: "",
+  inherit_to_children: false,
   is_active: true,
 };
 const unitMinutes: Record<DurationUnit, number> = {
@@ -36,47 +40,65 @@ const unitMinutes: Record<DurationUnit, number> = {
 function initialForm(type?: ComplaintType): FormState {
   if (!type) return { ...blank };
   const minutes = type.sla_duration_minutes ?? 0;
-  const unit: DurationUnit =
-    minutes && minutes % 10080 === 0
-      ? "weeks"
-      : minutes && minutes % 1440 === 0
-        ? "days"
-        : minutes && minutes % 60 === 0
-          ? "hours"
-          : "minutes";
+  const unit: DurationUnit = minutes && minutes % unitMinutes.weeks === 0
+    ? "weeks"
+    : minutes && minutes % unitMinutes.days === 0
+      ? "days"
+      : minutes && minutes % unitMinutes.hours === 0
+        ? "hours"
+        : "minutes";
   return {
     name: type.name,
     description: type.description,
     amount: minutes ? String(minutes / unitMinutes[unit]) : "",
     unit,
+    directorate_id: type.directorate_id ? String(type.directorate_id) : "",
+    inherit_to_children: Boolean(type.inherit_to_children),
     is_active: type.is_active,
   };
 }
 
 export function ComplaintTypesAdmin() {
   const { lang, tText } = useI18n();
-  const query = useResource<ComplaintType[]>("/admin/complaint-types", lang);
+  const [filterDirectorateId, setFilterDirectorateId] = useState("");
+  const [searchName, setSearchName] = useState("");
+  const queryPath = filterDirectorateId
+    ? `/admin/complaint-types?directorate_id=${filterDirectorateId}`
+    : "/admin/complaint-types";
+  const query = useResource<ComplaintType[]>(queryPath, lang);
   const save = useAdminSave();
+  const dirs = useResource<Directorate[]>("/directorates", lang);
+  const session = useSession();
+  const directorateOptions = dirs.data ?? [];
+  const typeScope = session.data?.permissions?.["complaint_types.manage"]?.directorate_ids;
+  const availableDirectorates = directorateOptions.filter((d) =>
+    typeScope === null || Boolean(typeScope?.includes(d.id)));
+  const directorateName = (id?: number | null) =>
+    id ? (directorateOptions.find((d) => d.id === id)?.hierarchy_path ?? `#${id}`) : "عام";
   const [editing, setEditing] = useState<ComplaintType | null>(null);
   const [form, setForm] = useState<FormState>(blank);
   const [show, setShow] = useState(false);
+  const visibleTypes = (query.data ?? []).filter((type) =>
+    !searchName.trim() || type.name.toLocaleLowerCase(lang).includes(searchName.trim().toLocaleLowerCase(lang)));
 
   function begin(type?: ComplaintType) {
     setEditing(type ?? null);
-    setForm(initialForm(type));
+    const next = initialForm(type);
+    if (!type && filterDirectorateId) next.directorate_id = filterDirectorateId;
+    setForm(next);
     setShow(true);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const duration =
-      editing?.code === "other"
+      editing?.is_system
         ? null
         : form.amount
           ? Number(form.amount) * unitMinutes[form.unit]
           : null;
     if (
-      editing?.code !== "other" &&
+      !editing?.is_system &&
       form.is_active &&
       (!duration || !Number.isSafeInteger(duration) || duration > 5_256_000)
     ) {
@@ -91,6 +113,8 @@ export function ComplaintTypesAdmin() {
           description: form.description.trim(),
           sla_duration_minutes: duration,
           ...(editing ? { is_active: form.is_active } : {}),
+          directorate_id: Number(form.directorate_id),
+          inherit_to_children: form.inherit_to_children,
         },
       }),
     );
@@ -109,14 +133,24 @@ export function ComplaintTypesAdmin() {
         </button>
       }
     >
-      <p className="status info">
-        <UiText source="تُحسب المدة بشكل متواصل من وقت تقديم الشكوى، لا كأيام دوام. نوع «أخرى» بلا مهلة." />
-      </p>
-      <div className="row" style={{ justifyContent: "flex-end", margin: "12px 0" }}>
-        <a className="btn secondary" href="/employee/admin/translations">
-          <Languages size={16} aria-hidden="true" />
-          <UiText source="ترجمة أسماء الأنواع" />
-        </a>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", margin: "12px 0" }}>
+        <label className="field-label" style={{ minWidth: 240 }}>
+          <UiText source="فلترة حسب الهيئة أو المديرية" />
+          <select className="field" value={filterDirectorateId} onChange={(event) => setFilterDirectorateId(event.target.value)}>
+            <option value="">{tText("كل الهيئات والمديريات")}</option>
+            {availableDirectorates.map((d) => (
+              <option key={d.id} value={d.id}>{d.hierarchy_path ?? d.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field-label" style={{ minWidth: 240 }}>
+          <UiText source="بحث باسم النوع" />
+          <span className="row" style={{ gap: 8 }}>
+            <Search size={16} aria-hidden="true" />
+            <input className="field" value={searchName} onChange={(event) => setSearchName(event.target.value)}
+              placeholder={tText("اكتب اسم النوع")} />
+          </span>
+        </label>
       </div>
       {query.isLoading ? (
         <div className="skeleton" />
@@ -127,22 +161,22 @@ export function ComplaintTypesAdmin() {
             <UiText source="إعادة المحاولة" />
           </button>
         </div>
-      ) : query.data?.length ? (
+      ) : visibleTypes.length ? (
         <>
           <div className="admin-role-meta muted">
             <span>
-              <Tags size={15} aria-hidden="true" /> {query.data.length}{" "}
+              <Tags size={15} aria-hidden="true" /> {visibleTypes.length}{" "}
               <UiText source="نوع شكوى" />
             </span>
             <span>
-              {query.data.filter((item) => item.is_active).length} <UiText source="نشط" />
+              {visibleTypes.filter((item) => item.is_active).length} <UiText source="نشط" />
             </span>
           </div>
           <div className="table-wrap" style={{ marginTop: 14 }}>
             <table>
               <thead>
                 <tr>
-                  {["النوع", "المدة التقديرية", "الحالة", "إجراء"].map((heading) => (
+                  {["النوع", "الهيئة / المديرية", "المدة التقديرية", "الحالة", "إجراء"].map((heading) => (
                     <th key={heading}>
                       <UiText source={heading} />
                     </th>
@@ -150,14 +184,16 @@ export function ComplaintTypesAdmin() {
                 </tr>
               </thead>
               <tbody>
-                {query.data.map((type) => (
+                {visibleTypes.map((type) => (
                   <tr key={type.id}>
                     <td>
                       <b>{type.name}</b>
                       {type.description && <div className="muted">{type.description}</div>}
+                      {type.inherit_to_children && <small className="muted">{tText("موروث للمديريات الأبناء")}</small>}
                     </td>
+                    <td>{directorateName(type.directorate_id)}</td>
                     <td>
-                      {type.code === "other"
+                      {type.is_system
                         ? tText("لا توجد مهلة")
                         : type.sla_duration_minutes
                           ? formatDuration(type.sla_duration_minutes, lang)
@@ -179,6 +215,24 @@ export function ComplaintTypesAdmin() {
                       >
                         <Pencil size={16} aria-hidden="true" />
                       </button>
+                      {!type.is_system && (
+                        <button
+                          className="admin-icon-button"
+                          type="button"
+                          title="حذف"
+                          aria-label={`حذف ${type.name}`}
+                          disabled={save.busy}
+                          onClick={async () => {
+                            if (!window.confirm(`حذف النوع «${type.name}»؟ لا يُحذف إن كان مرتبطًا بشكاوى.`)) return;
+                            const ok = await save.run(() =>
+                              api(`/admin/complaint-types/${type.id}`, { method: "DELETE" }),
+                            );
+                            if (ok) void query.refetch();
+                          }}
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -190,7 +244,7 @@ export function ComplaintTypesAdmin() {
         <div className="admin-empty">
           <Tags size={24} aria-hidden="true" />
           <p>
-            <UiText source="لا توجد أنواع شكاوى بعد." />
+            <UiText source={query.data?.length ? "لا توجد نتائج مطابقة للبحث." : "لا توجد أنواع شكاوى بعد."} />
           </p>
           <button className="btn" type="button" onClick={() => begin()}>
             <Plus size={17} aria-hidden="true" />
@@ -203,7 +257,7 @@ export function ComplaintTypesAdmin() {
         <AdminDialog title={editing ? "تعديل نوع الشكوى" : "نوع شكوى جديد"} onClose={() => setShow(false)}>
           <form className="admin-dialog-form" onSubmit={(event) => void submit(event)}>
             <div className="form-grid">
-              <label className="field-label full">
+              <label className="field-label">
                 <UiText source="الاسم بالعربية" />
                 <input
                   className="field"
@@ -213,6 +267,21 @@ export function ComplaintTypesAdmin() {
                   value={form.name}
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
                 />
+              </label>
+              <label className="field-label">
+                <UiText source="المدة التقديرية" />
+                <input
+                  className="field"
+                  type="number"
+                  min="1"
+                  step="1"
+                  required={form.is_active && !editing?.is_system}
+                  disabled={Boolean(editing?.is_system)}
+                  value={form.amount}
+                  placeholder={editing?.is_system ? tText("نوع «أخرى» بلا مهلة") : ""}
+                  onChange={(event) => setForm({ ...form, amount: event.target.value })}
+                />
+                {!editing?.is_system && <small className="muted">{tText("تُحسب المدة بشكل متواصل من وقت تقديم الشكوى، لا كأيام دوام.")}</small>}
               </label>
               <label className="field-label full">
                 <UiText source="وصف اختياري لمساعدة المواطن" />
@@ -224,43 +293,32 @@ export function ComplaintTypesAdmin() {
                   onChange={(event) => setForm({ ...form, description: event.target.value })}
                 />
               </label>
-              {editing?.code !== "other" && (
-                <>
-                  <label className="field-label">
-                    <UiText source="المدة التقديرية" />
-                    <input
-                      className="field"
-                      type="number"
-                      min="1"
-                      step="1"
-                      required={form.is_active}
-                      value={form.amount}
-                      onChange={(event) => setForm({ ...form, amount: event.target.value })}
-                    />
-                  </label>
-                  <label className="field-label">
-                    <UiText source="وحدة المدة" />
-                    <select
-                      className="field"
-                      value={form.unit}
-                      onChange={(event) =>
-                        setForm({ ...form, unit: event.target.value as DurationUnit })
-                      }
-                    >
-                      <option value="minutes">{tText("دقائق")}</option>
-                      <option value="hours">{tText("ساعات")}</option>
-                      <option value="days">{tText("أيام متواصلة")}</option>
-                      <option value="weeks">{tText("أسابيع متواصلة")}</option>
-                    </select>
-                  </label>
-                </>
-              )}
+              <label className="field-label full">
+                <UiText source="الهيئة أو المديرية المالكة للنوع" />
+                <select
+                  className="field"
+                  required
+                  disabled={Boolean(editing?.is_system)}
+                  value={form.directorate_id}
+                  onChange={(event) => setForm({ ...form, directorate_id: event.target.value })}
+                >
+                  <option value="">{tText("اختر الهيئة أو المديرية")}</option>
+                  {availableDirectorates.map((d) => (
+                    <option key={d.id} value={d.id}>{d.hierarchy_path ?? d.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="row full">
+                <input type="checkbox" checked={form.inherit_to_children}
+                  onChange={(event) => setForm({ ...form, inherit_to_children: event.target.checked })} />
+                <UiText source="إتاحة هذا النوع للمديريات التابعة أيضًا" />
+              </label>
             </div>
             {editing && (
               <label className="row">
                 <input
                   type="checkbox"
-                  disabled={editing.code === "other"}
+                  disabled={editing.is_system}
                   checked={form.is_active}
                   onChange={(event) => setForm({ ...form, is_active: event.target.checked })}
                 />

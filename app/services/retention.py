@@ -433,5 +433,19 @@ async def retention_scheduler(session_factory):
         try:
             await asyncio.to_thread(run_retention, session_factory)
         except Exception:
-            # Never include file paths, filenames, or citizen data in scheduler logs.
-            logger.error("Scheduled retention run failed; files were not confirmed as purged.")
+            logger.error("Scheduled file-retention run failed; files were not confirmed as purged.")
+        try:
+            from app.services.authority_settings import run_scheduled_archives
+            await asyncio.to_thread(run_scheduled_archives, session_factory)
+        except Exception:
+            logger.error("Scheduled complaint archive run failed; no archive outcome was confirmed.")
+        try:
+            from app.services.authority_settings import run_scheduled_reports
+            result = await run_scheduled_reports(session_factory)
+            if result["due"]:
+                logger.info(
+                    "Scheduled complaint reports: due=%s sent=%s failed=%s",
+                    result["due"], result["sent"], result["failed"],
+                )
+        except Exception:
+            logger.error("Scheduled complaint report run failed; no delivery outcome was confirmed.")

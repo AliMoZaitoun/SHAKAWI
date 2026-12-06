@@ -1,4 +1,4 @@
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Check, UserRound, X } from "lucide-react";
 import type { Directorate, Employee } from "../../shared/api/types";
 import { UiText } from "../../shared/i18n/UiText";
@@ -11,6 +11,7 @@ export type EmployeeDraft = {
   username: string;
   password: string;
   directorate_id: string;
+  role_id: string;
   is_active: boolean;
 };
 
@@ -18,6 +19,7 @@ export function EmployeeProfileForm({
   form,
   editing,
   directorates,
+  roles = [],
   requireDirectorate = false,
   busy,
   setForm,
@@ -30,6 +32,7 @@ export function EmployeeProfileForm({
   form: EmployeeDraft;
   editing: Employee | null;
   directorates: Directorate[];
+  roles?: { id: number; name: string }[];
   requireDirectorate?: boolean;
   busy: boolean;
   setForm: Dispatch<SetStateAction<EmployeeDraft>>;
@@ -40,6 +43,8 @@ export function EmployeeProfileForm({
   messageIsError: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const legacyMulti = (editing?.role_assignments.length ?? 0) > 1;
+  const [confirmLegacy, setConfirmLegacy] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -71,6 +76,9 @@ export function EmployeeProfileForm({
                 email: form.email || null,
                 directorate_id: form.directorate_id ? Number(form.directorate_id) : null,
                 is_active: form.is_active,
+                ...(form.role_id
+                  ? { role_id: Number(form.role_id), confirm_legacy_role_change: confirmLegacy }
+                  : {}),
               }
             : {
                 first_name: form.first_name,
@@ -80,6 +88,7 @@ export function EmployeeProfileForm({
                 username: form.username,
                 password: form.password,
                 directorate_id: form.directorate_id ? Number(form.directorate_id) : null,
+                role_id: Number(form.role_id),
               };
           void submit(body);
         }}
@@ -186,7 +195,38 @@ export function EmployeeProfileForm({
             </select>
             <small>{tText("مسار الموظف التنظيمي الأساسي.")}</small>
           </label>
+          <label className="employee-dialog-wide">
+            الدور (دور واحد لكل موظف)
+            <select
+              className="field"
+              required={!editing}
+              value={form.role_id || (roles.length === 1 ? String(roles[0].id) : "")}
+              onChange={(event) => setForm({ ...form, role_id: event.target.value })}
+            >
+              {roles.length !== 1 && <option value="">اختر الدور</option>}
+              {roles.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.name}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+
+        {legacyMulti && form.role_id && (
+          <label className="employee-active-toggle">
+            <span>
+              <strong>حساب قديم بعدة أدوار</strong>
+              <small>سيتم استبدال كل أدواره الحالية بالدور المختار. أوافق على تغيير أدواره.</small>
+            </span>
+            <input
+              type="checkbox"
+              checked={confirmLegacy}
+              onChange={(event) => setConfirmLegacy(event.target.checked)}
+            />
+            <i aria-hidden="true" />
+          </label>
+        )}
 
         {editing && (
           <label className="employee-active-toggle">

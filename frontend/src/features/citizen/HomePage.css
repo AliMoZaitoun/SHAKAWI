@@ -246,6 +246,50 @@
   transform: translateX(3px);
 }
 
+.citizen-qr-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 4vw, 36px);
+  width: min(100%, 560px);
+  justify-self: center;
+  padding: 20px;
+  background: var(--brand-card);
+  border: 1px solid color-mix(in srgb, var(--brand-dark) 10%, transparent);
+  border-radius: 20px;
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--brand-dark) 6%, transparent);
+}
+
+.citizen-qr-copy {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  color: var(--brand-dark);
+}
+
+.citizen-qr-copy > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.citizen-qr-copy .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+}
+
+.citizen-qr-image {
+  display: block;
+  flex: 0 0 176px;
+  width: 176px;
+  height: 176px;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
 .citizen-privacy-note {
   display: flex;
   align-items: center;
@@ -290,6 +334,21 @@
 }
 
 @media (max-width: 760px) {
+  .citizen-qr-card {
+    flex-direction: column-reverse;
+    text-align: center;
+  }
+
+  .citizen-qr-copy {
+    justify-items: center;
+  }
+
+  .citizen-qr-image {
+    flex-basis: 160px;
+    width: 160px;
+    height: 160px;
+  }
+
   .citizen-hero {
     grid-template-columns: 1fr;
     min-height: 0;

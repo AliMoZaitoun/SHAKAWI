@@ -26,12 +26,13 @@ def format_limit(limit: int, lang="ar") -> str:
     return f"{amount} MiB" if lang == "en" else f"{amount} ميغابايت"
 
 
-async def fetch_upload_policy(lang="ar"):
+async def fetch_upload_policy(lang="ar", directorate_id=None):
     try:
         async with aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=10),
         ) as session:
-            async with session.get(f"{API_BASE_URL}/upload-policy") as response:
+            params = {"directorate_id": int(directorate_id)} if directorate_id else None
+            async with session.get(f"{API_BASE_URL}/upload-policy", params=params) as response:
                 if response.status != 200:
                     raise ValueError
                 data = await response.json()

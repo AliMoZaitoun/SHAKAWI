@@ -21,6 +21,38 @@ def credential_digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def _citizen_portal_signing_key() -> bytes:
+    session_secret = os.environ.get("SESSION_SECRET")
+    if not session_secret:
+        raise RuntimeError("SESSION_SECRET must be configured before issuing citizen portal links")
+    return hmac.new(
+        session_secret.encode("utf-8"),
+        b"shakwa:citizen-complaints-portal:v1",
+        hashlib.sha256,
+    ).digest()
+
+
+def create_citizen_portal_token(portal_id: str) -> str:
+    signature = hmac.new(
+        _citizen_portal_signing_key(),
+        f"citizen-complaints:{portal_id}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{portal_id}.{signature}"
+
+
+def verify_citizen_portal_token(token: str) -> str | None:
+    try:
+        portal_id, supplied_signature = token.split(".", 1)
+        if len(portal_id) != 32 or len(supplied_signature) != 64:
+            return None
+        int(portal_id, 16)
+        expected = create_citizen_portal_token(portal_id).split(".", 1)[1]
+        return portal_id if hmac.compare_digest(supplied_signature, expected) else None
+    except (ValueError, RuntimeError):
+        return None
+
+
 def grant_citizen(request: Request, citizen_id: int):
     request.session["citizen_id"] = citizen_id
     request.session["citizen_ownership"] = "registration-v2"
@@ -125,6 +157,12 @@ def current_employee(request: Request, db: Session = Depends(get_db)) -> Employe
         if authorization is None:
             request.session.clear()
         raise HTTPException(401, "تغيرت كلمة المرور، يرجى تسجيل الدخول مجددًا",
+                            headers={"WWW-Authenticate": "Bearer"})
+    from app.services.authority_access import employee_authority_available
+    if not employee_authority_available(db, employee):
+        if authorization is None:
+            request.session.clear()
+        raise HTTPException(401, "الهيئة التابع لها الحساب معطلة أو انتهت صلاحيتها",
                             headers={"WWW-Authenticate": "Bearer"})
     return employee
 

@@ -14,7 +14,7 @@ import app.main as main
 from app.core.security import hash_password, verify_password
 from app.db.base import Base
 from app.db.session import get_db
-from app.models.complaint import Complaint, ComplaintNote
+from app.models.complaint import Complaint, ComplaintNote, StatusEnum
 from app.models.user import Citizen, Employee, UserRole
 from app.services import notifications
 
@@ -457,8 +457,12 @@ def test_citizen_submission_upload_and_identity_conflict(system):
     created = client.post("/api/v1/complaints/", json=payload)
     assert created.status_code == 200, created.text
     complaint_id = created.json()["id"]
+    # Common document formats are accepted, while arbitrary executable MIME types remain rejected.
+    rejected = client.post(f"/api/v1/complaints/{complaint_id}/attachments/",
+                           files={"file": ("test.exe", b"MZ", "application/x-msdownload")})
+    assert rejected.status_code == 415
     file = client.post(f"/api/v1/complaints/{complaint_id}/attachments/",
-                      files={"file": ("test.pdf", document.getvalue(), "application/pdf")})
+                      files={"file": ("test.jpg", image.getvalue(), "image/jpeg")})
     assert file.status_code == 200
     attachment_id = file.json()["id"]
     assert client.get(f"/api/v1/complaints/attachments/{attachment_id}/download").status_code == 401
@@ -559,6 +563,7 @@ def public_review_system(system):
     client, factory = system
     with factory() as db:
         db.get(Complaint, 2).is_public = True
+        db.get(Complaint, 2).status = StatusEnum.IN_PROGRESS
         db.commit()
     return client, factory
 
@@ -641,7 +646,7 @@ def test_hiding_all_free_text_preserves_originals_audit_and_owner_notice(public_
             assert secret not in raw
     detail = client.get("/api/v1/complaints/public/2").json()
     assert detail["public_text_hidden"] and detail["notes"] == []
-    assert detail["status"] == "PENDING"
+    assert detail["status"] == "IN_PROGRESS"
     owner = client.get("/api/v1/complaints/track/CMP-SERVICES").json()
     assert owner["details"] == "معلومات حساسة في التفاصيل"
     assert owner["public_review"]["hidden"] is True
@@ -693,6 +698,7 @@ def test_public_directory_excludes_private_records_and_sensitive_data(system):
     with factory() as db:
         complaint = db.get(Complaint, 2)
         complaint.is_public = True
+        complaint.status = StatusEnum.IN_PROGRESS
         complaint.category = "طرق"
         complaint.title = "شكوى محمد أحمد عن الطريق"
         complaint.details = "الرقم الوطني 12345678901 والهاتف 0912345678 والبريد private@example.com"
