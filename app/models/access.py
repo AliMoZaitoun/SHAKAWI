@@ -1,12 +1,22 @@
 """Identity and scoped RBAC tables; independent of the presentation layer."""
 from sqlalchemy import (
     Boolean, CheckConstraint, Column, DateTime, ForeignKey, Integer, String,
-    Table, Text, UniqueConstraint,
+    Table, Text, UniqueConstraint, event,
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
+from uuid import uuid4
 
 from app.db.base import Base
+
+
+def new_directorate_public_guid() -> str:
+    """A non-enumerable public identifier for authority pages.
+
+    The integer primary key is kept internal; public URLs and QR codes address
+    an authority through this opaque GUID instead.
+    """
+    return uuid4().hex
 
 
 class User(Base):
@@ -31,6 +41,13 @@ class User(Base):
 class Directorate(Base):
     __tablename__ = "directorates"
     id = Column(Integer, primary_key=True)
+    # Opaque public identifier for authority pages and QR codes. The integer
+    # primary key stays internal; this GUID is what appears in public URLs.
+    # Nullable in the schema so raw INSERTs (e.g. migrations, test fixtures) that
+    # omit the column don't fail; a before_insert listener fills it automatically
+    # for every new row regardless of how the object is constructed.
+    public_id = Column(String(32), nullable=True, unique=True,
+                       default=new_directorate_public_guid)
     parent_id = Column(
         Integer,
         ForeignKey("directorates.id", ondelete="RESTRICT"),
@@ -107,3 +124,11 @@ class AccessAudit(Base):
     # Metadata only: never credentials, personal documents or password hashes.
     details = Column(Text, nullable=False, default="", server_default="")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+# Ensure a public_id is always generated when a Directorate is inserted,
+# regardless of how the object is constructed (e.g. Directorate(id=N, name="x")).
+@event.listens_for(Directorate, "before_insert", propagate=True)
+def _ensure_public_id(mapper, connection, target):
+    if not target.public_id:
+        target.public_id = new_directorate_public_guid()

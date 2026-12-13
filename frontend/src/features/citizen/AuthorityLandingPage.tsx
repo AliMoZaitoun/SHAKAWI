@@ -12,24 +12,25 @@ import { PublicPageData, statusText } from "./shared";
 
 export function AuthorityLandingPage() {
   const { authorityId = "" } = useParams();
-  const id = /^\d+$/.test(authorityId) ? Number(authorityId) : 0;
+  // The authority page is addressed by its opaque GUID, not the internal int id.
+  const id = authorityId;
   const { lang, tText } = useI18n();
   const branding = useBranding();
   const authority = useResource<PublicAuthority>(
-    id ? `/complaints/public/authorities/${id}` : "/complaints/public/authorities/0",
+    id ? `/complaints/public/authorities/${encodeURIComponent(id)}` : "/complaints/public/authorities/0",
     lang,
-    id > 0,
+    !!id,
   );
   const complaints = useQuery({
     queryKey: ["authority-public-complaints", id, lang],
-    queryFn: () => api<PublicPageData>(`/complaints/public?page=1&page_size=6&authority_id=${id}`, { language: lang }),
-    enabled: id > 0,
+    queryFn: () => api<PublicPageData>(`/complaints/public?page=1&page_size=6&authority_id=${encodeURIComponent(id)}`, { language: lang }),
+    enabled: !!id,
     retry: false,
   });
 
   useEffect(() => {
     if (!id) return;
-    setBrandAuthority(String(id));
+    setBrandAuthority(id);
     return () => setBrandAuthority("");
   }, [id]);
 
@@ -39,7 +40,7 @@ export function AuthorityLandingPage() {
     return <div className="status error" role="alert">{tText("تعذر تحميل بيانات الجهة.")}</div>;
   }
   const item = authority.data;
-  const qr = `/api/v1/complaints/public/submit-qr.png?authority_id=${id}`;
+  const qr = `/api/v1/complaints/public/submit-qr.png?authority_id=${encodeURIComponent(item.public_id)}`;
 
   return (
     <div className="citizen-home">
@@ -79,7 +80,7 @@ export function AuthorityLandingPage() {
         {item.descendants.length ? (
           <div className="grid grid-two" style={{ marginTop: 12 }}>
             {item.descendants.map((child) => (
-              <Link className="panel" key={child.id} to={`/authority/${child.id}`}>
+              <Link className="panel" key={child.id} to={`/authority/${encodeURIComponent(child.public_id)}`}>
                 <strong>{child.hierarchy_path ?? child.name}</strong>
                 {child.description && <p className="muted">{child.description}</p>}
               </Link>

@@ -1,8 +1,44 @@
 """Effective availability and session invalidation for authority trees."""
+import re
 from datetime import datetime, timezone
 
 from app.models.access import Directorate
 from app.models.user import Employee
+
+_GUID = re.compile(r"[0-9a-f]{32}")
+_INT = re.compile(r"[0-9]+")
+
+
+def normalize_public_id(value):
+    """Canonical 32-char hex form of a GUID, or None when it is not one.
+
+    Accepts both the bare form and the hyphenated UUID form.
+    """
+    if value is None:
+        return None
+    text = str(value).strip().lower().replace("-", "")
+    return text if _GUID.fullmatch(text) else None
+
+
+def resolve_public_directorate(db, identifier):
+    """Resolve a public authority identifier to a Directorate row.
+
+    Public URLs and QR codes carry an opaque GUID (``public_id``); the integer
+    primary key stays internal. A GUID is matched against ``public_id``. A
+    plain number is still accepted as the legacy integer id so previously
+    distributed links keep working. Returns ``None`` when not found.
+    """
+    if identifier is None:
+        return None
+    text = str(identifier).strip()
+    if not text:
+        return None
+    public_id = normalize_public_id(text)
+    if public_id is not None:
+        return db.query(Directorate).filter(Directorate.public_id == public_id).first()
+    if _INT.fullmatch(text):
+        return db.get(Directorate, int(text))
+    return None
 
 
 def _as_utc(value):

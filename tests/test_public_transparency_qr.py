@@ -135,19 +135,23 @@ def test_qr_image_encodes_same_site_complaint_form_and_downloads():
         authority = Directorate(name="QR authority")
         db.add(authority)
         db.commit()
+        guid = authority.public_id
         try:
             response = submit_qr(_request(), download=False)
             downloaded = submit_qr(_request(), download=True)
             authority_qr = submit_qr(_request(), download=True, authority_id=authority.id, db=db)
+            guid_qr = submit_qr(_request(), download=True, authority_id=authority.public_id, db=db)
         finally:
             qrcode.make = original
-        assert "authority-1-qr.png" in authority_qr.headers["content-disposition"]
+        assert f"authority-{guid}-qr.png" in authority_qr.headers["content-disposition"]
+        assert f"authority-{guid}-qr.png" in guid_qr.headers["content-disposition"]
     engine.dispose()
 
     assert encoded == [
         "https://portal.example/complaints/new",
         "https://portal.example/complaints/new",
-        "https://portal.example/?authority_id=1",
+        f"https://portal.example/?authority_id={guid}",
+        f"https://portal.example/?authority_id={guid}",
     ]
     assert response.media_type == "image/png"
     assert response.body.startswith(b"\x89PNG\r\n\x1a\n")

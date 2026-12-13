@@ -257,7 +257,9 @@ async def ownership_command(message: Message, state: FSMContext):
     if message.chat.type != "private":
         await message.answer("استعادة الوصول والربط متاحان في المحادثة الخاصة مع البوت فقط.")
         return
-    command, token = message.text.strip().split(maxsplit=1)
+    parts = message.text.strip().split(maxsplit=1)
+    command = parts[0]
+    token = parts[1] if len(parts) > 1 else ""
     if command not in {"/recover", "/link"} or not 32 <= len(token) <= 100:
         await message.answer("الطلب غير صالح. أنشئ طلبًا جديدًا من الموقع.")
         return

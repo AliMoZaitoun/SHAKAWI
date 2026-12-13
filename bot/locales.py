@@ -46,7 +46,7 @@ TEXTS = {
         "cat_opening_roads": "🚜 فتح وتوسيع الطرق",
         "cat_other": "📌 أخرى",
 
-        "ask_id_image": "🪪 ممتاز. الآن يرجى إرسال <b>صورة عن بطاقتك الشخصية (الهوية)</b> للتحقق والتوثيق الرسمي:",
+        "ask_id_image": "🪪 ممتاز. الآن يرجى إرسال <b>صورة عن بطاقتك الشخصية (الهوية)</b> للتحقق والتوثيق الرسمي:\n⚠️ <b>تأكد أن تكون الصورة واضحة من الوجه الأمامي للبطاقة بحيث تظهر الحواف الأربعة كاملة.</b>",
         "id_success": "🎉 <b>تم توثيق وتأكيد حسابك بنجاح بواسطة الهوية الشخصية!</b>\nأهلاً بك في المنصة الحكومية الرسمية.",
         "reg_error": "❌ حدث خطأ في التسجيل. تأكد من البيانات أو أرسل /start مجدداً.",
         "conn_error": "❌ تعذر الاتصال بالخادم: {error}",
@@ -156,7 +156,7 @@ TEXTS = {
         "cat_opening_roads": "🚜 Opening & Expanding Roads",
         "cat_other": "📌 Other",
 
-        "ask_id_image": "🪪 Great. Now please send a <b>photo of your National ID card</b> for official verification:",
+        "ask_id_image": "🪪 Great. Now please send a <b>photo of your National ID card</b> for official verification:\n⚠️ <b>Make sure it is a clear front-side photo showing all four edges of the card.</b>",
         "id_success": "🎉 <b>Your account has been successfully verified via ID card!</b>\nWelcome to the official government platform.",
         "reg_error": "❌ Registration error. Please check your data or send /start again.",
         "conn_error": "❌ Connection error: {error}",

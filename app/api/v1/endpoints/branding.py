@@ -48,7 +48,11 @@ def _settings(db, directorate_id=None):
 
 
 @router.get("/branding")
-def public_branding(directorate_id: int | None = None, db: Session = Depends(get_db)):
+def public_branding(directorate_id: str | None = None, db: Session = Depends(get_db)):
+    if directorate_id is not None:
+        from app.services.authority_access import resolve_public_directorate
+        row = resolve_public_directorate(db, directorate_id)
+        directorate_id = row.id if row else None
     return _settings(db, directorate_id)
 
 

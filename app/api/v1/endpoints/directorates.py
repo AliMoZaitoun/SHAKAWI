@@ -39,6 +39,7 @@ def serialize(row, db=None):
     parent_name = localized(row.parent)["name"] if row.parent else None
     data = {
         "id": row.id,
+        "public_id": row.public_id,
         "parent_id": row.parent_id,
         "parent_name": parent_name,
         "hierarchy_path": hierarchy_path(row),
@@ -61,14 +62,15 @@ def serialize(row, db=None):
 
 
 @router.get("/directorates")
-def public_directory(authority_id: int | None = None, db: Session = Depends(get_db)):
+def public_directory(authority_id: str | None = None, db: Session = Depends(get_db)):
     # No employee details in the citizen-facing dropdown/catalog.
-    from app.services.authority_access import available_subtree_ids, directorate_available
+    from app.services.authority_access import available_subtree_ids, directorate_available, resolve_public_directorate
     query = db.query(Directorate).order_by(Directorate.id)
     if authority_id is not None:
-        if db.get(Directorate, authority_id) is None:
+        row = resolve_public_directorate(db, authority_id)
+        if row is None:
             raise HTTPException(404, "الهيئة غير موجودة")
-        allowed = available_subtree_ids(db, authority_id)
+        allowed = available_subtree_ids(db, row.id)
         query = query.filter(Directorate.id.in_(allowed)) if allowed else query.filter(Directorate.id == -1)
     return [serialize(row) for row in query.all() if directorate_available(db, row.id)]
 

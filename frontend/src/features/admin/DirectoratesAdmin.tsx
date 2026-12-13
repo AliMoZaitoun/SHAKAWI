@@ -237,8 +237,8 @@ export function DirectoratesAdmin() {
                     </td>
                     <td>
                       <div className="admin-row-actions">
-                        <a href={`/?authority_id=${directorate.id}`} target="_blank" rel="noreferrer">{tText("فتح الصفحة العامة")}</a>
-                        {!directorate.parent_id && <a href={`/api/v1/complaints/public/submit-qr.png?authority_id=${directorate.id}&download=true`} download>{tText("تنزيل QR")}</a>}
+                        <a href={`/?authority_id=${encodeURIComponent(directorate.public_id)}`} target="_blank" rel="noreferrer">{tText("فتح الصفحة العامة")}</a>
+                        {!directorate.parent_id && <a href={`/api/v1/complaints/public/submit-qr.png?authority_id=${encodeURIComponent(directorate.public_id)}&download=true`} download>{tText("تنزيل QR")}</a>}
                       </div>
                     </td>
                     <td>{directorate.current_manager?.full_name ?? tText("غير معيّن")}</td>

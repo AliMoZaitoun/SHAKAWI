@@ -171,6 +171,8 @@ export const english: Record<string, string> = {
   البريد: "Email",
   "الرقم الوطني": "National ID",
   "صورة الهوية (مطلوبة)": "Identity photo (required)",
+  "يجب أن تكون صورة واضحة من الوجه الأمامي للبطاقة الشخصية بحيث تظهر الحواف الأربعة للبطاقة كاملة.":
+    "A clear photo of the front of your ID card, showing all four edges of the card.",
   "مرفقات اختيارية": "Optional attachments",
   "مرفقات الشكوى منفصلة عن صورة الهوية.": "Complaint attachments are separate from your identity photo.",
   "مرفقات الشكوى المحددة": "Selected complaint attachments",

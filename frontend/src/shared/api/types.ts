@@ -2,6 +2,8 @@ export type Status = "PENDING" | "IN_PROGRESS" | "RESOLVED" | "REJECTED";
 export type Priority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 export interface Directorate {
   id: number;
+  /** Opaque public identifier used in public pages and QR codes. */
+  public_id: string;
   parent_id: number | null;
   parent_name: string | null;
   hierarchy_path: string;
@@ -15,6 +17,8 @@ export interface Directorate {
 
 export interface PublicAuthority {
   id: number;
+  /** Opaque public identifier used in public pages and QR codes. */
+  public_id: string;
   parent_id: number | null;
   name: string;
   description: string;

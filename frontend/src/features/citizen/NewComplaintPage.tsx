@@ -30,7 +30,7 @@ export function NewComplaintPage() {
     title: "",
     details: "",
     complaint_type_id: "",
-    directorate_id: authorityScopeId ?? "",
+    directorate_id: "",
     is_public: false,
   });
   const complaintTypes = useResource<ComplaintType[]>(
@@ -66,9 +66,17 @@ export function NewComplaintPage() {
       setBrandAuthority("");
       return;
     }
-    setForm((previous) => ({ ...previous, directorate_id: authorityScopeId, complaint_type_id: "" }));
+    // The authority scope is an opaque GUID. Default the complaint to that
+    // authority's own integer id once it resolves (the catalog lists it and its
+    // active descendants), and clear any type chosen for a different target.
+    const authorityId = scopedAuthority.data?.id;
+    setForm((previous) => ({
+      ...previous,
+      directorate_id: authorityId != null ? String(authorityId) : previous.directorate_id,
+      complaint_type_id: "",
+    }));
     setBrandAuthority(authorityScopeId);
-  }, [authorityScopeId]);
+  }, [authorityScopeId, scopedAuthority.data?.id]);
 
   async function send() {
     setBusy(true);
@@ -314,6 +322,9 @@ export function NewComplaintPage() {
                 setIdPhotoUploaded(false);
               }}
             />
+            <p className="muted" style={{ marginTop: 6 }}>
+              <UiText source="يجب أن تكون صورة واضحة من الوجه الأمامي للبطاقة الشخصية بحيث تظهر الحواف الأربعة للبطاقة كاملة." />
+            </p>
           </Field>
           <div className="form-field full row">
             <button className="btn" type="submit">
