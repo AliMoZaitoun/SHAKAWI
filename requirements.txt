@@ -3,7 +3,7 @@ uvicorn
 aiogram
 aiohttp
 sqlalchemy
-psycopg2-binary
+psycopg[binary]
 pydantic
 pydantic-settings
 python-dotenv
