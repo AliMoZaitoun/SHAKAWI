@@ -11,6 +11,7 @@ type Report = {
   channel: "email" | "telegram";
   recipient: string;
   scope: "authority" | "authority_and_children";
+  last_sent_at?: string | null;
 };
 type ReportSettings = Report & {
   enabled: boolean;
@@ -94,6 +95,7 @@ export function AuthoritySettingsPage() {
       channel: current.report.channel,
       recipient: current.report.recipient,
       scope: current.report.scope,
+      last_sent_at: current.report.last_sent_at,
     });
     setIdentityCheck(current.identity_check_enabled);
     setProfiles(current.identity_profiles);
@@ -121,7 +123,7 @@ export function AuthoritySettingsPage() {
       body: {
         auto_archive_months: archiveDays === "30" ? 1 : archiveDays === "90" ? 3 : null,
         auto_archive_days: archiveDays ? Number(archiveDays) : null,
-        report: { ...report, enabled: reportEnabled },
+        report: { schedule: report.schedule, channel: report.channel, recipient: report.recipient, scope: report.scope, enabled: reportEnabled },
         upload_limits,
         identity_check_enabled: identityCheck,
         identity: { profiles, active_profile_id: activeProfileId },
