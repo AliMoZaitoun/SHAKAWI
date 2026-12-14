@@ -71,8 +71,20 @@ def sync_file(conn, row, user_id=None):
 
 def backfill_files(db):
     conn = db.connection()
-    for model in (Attachment, EvidenceFile, Citizen):
-        for row in db.query(model):
+    # Load only the columns the legacy schema actually has: at this point in
+    # the migration chain (revision 0002) current models may already declare
+    # columns added by later revisions (e.g. citizens.complaints_portal_id at
+    # 0021), and a full ORM load would select them and fail.
+    from sqlalchemy.orm import load_only
+    loads = (
+        (Attachment, [Attachment.id, Attachment.file_path, Attachment.file_type,
+                      Attachment.attachable_type, Attachment.attachable_id]),
+        (EvidenceFile, [EvidenceFile.id, EvidenceFile.reply_id, EvidenceFile.file_path,
+                       EvidenceFile.name, EvidenceFile.file_type]),
+        (Citizen, [Citizen.id, Citizen.identity_card_url]),
+    )
+    for model, columns in loads:
+        for row in db.query(model).options(load_only(*columns)):
             sync_file(conn, row)
 
 

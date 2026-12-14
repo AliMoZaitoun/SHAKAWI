@@ -17,28 +17,18 @@ def upgrade():
         return
     columns = {col["name"] for col in inspector.get_columns("directorates")}
     if "public_id" not in columns:
-        op.add_column("directorates", sa.Column("public_id", sa.String(length=32),
-                                                  nullable=True,
-                                                  server_default="(lower(hex(randomblob(16))))"))
+        # SQLite cannot ADD COLUMN with a non-constant default (e.g.
+        # randomblob) on a populated table, so add it plain-nullable and
+        # backfill from Python. New rows get their GUID from the ORM
+        # default / before_insert listener in app.models.access.
+        op.add_column("directorates", sa.Column("public_id", sa.String(length=32), nullable=True))
 
-    # Backfill every existing row that is still NULL.
+    # Backfill every existing row that still has no public id.
     for (row_id,) in bind.execute(sa.text("SELECT id FROM directorates WHERE public_id IS NULL")).fetchall():
         bind.execute(
             sa.text("UPDATE directorates SET public_id = :guid WHERE id = :id"),
             {"guid": uuid4().hex, "id": row_id},
         )
-
-    # Backfill every existing row that is still NULL.
-    for (row_id,) in bind.execute(sa.text("SELECT id FROM directorates WHERE public_id IS NULL")).fetchall():
-        bind.execute(
-            sa.text("UPDATE directorates SET public_id = :guid WHERE id = :id"),
-            {"guid": uuid4().hex, "id": row_id},
-        )
-
-    # Drop the server_default so that future INSERTs require an explicit value
-    # (the ORM default or application code will provide it).
-    with op.batch_alter_table("directorates") as batch:
-        batch.alter_column("public_id", server_default=None)
 
     inspector2 = sa.inspect(bind)
     existing_indexes = {ix["name"] for ix in inspector2.get_indexes("directorates")}
