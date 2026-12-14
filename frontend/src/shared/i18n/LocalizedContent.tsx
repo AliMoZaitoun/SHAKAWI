@@ -377,7 +377,7 @@ export const english: Record<string, string> = {
   "لا توجد أحداث مطابقة.": "No matching events.",
   "لا توجد نتائج.": "No results.",
   خصوصية: "Privacy",
-  "قدّم شكوى، دون حساب": "Submit a complaint, no account required",
+  "قدّم شكوى": "Submit a complaint",
   "يُستخدم رقم الهوية للتحقق من الملكية. لا يظهر في العرض العام.":
     "Your identity number is used to verify ownership and is never shown publicly.",
   "بيانات المواطن": "Citizen details",

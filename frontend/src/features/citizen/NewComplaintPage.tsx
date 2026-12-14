@@ -222,7 +222,7 @@ export function NewComplaintPage() {
     <div className="panel" style={{ maxWidth: 820, margin: "auto" }}>
       <span className="eyebrow">CITIZEN SERVICE / شکوى جديدة</span>
       <h1 style={{ color: "var(--brand-dark)", fontSize: 30 }}>
-        <UiText source="قدّم شكوى، دون حساب" />
+        <UiText source="قدّم شكوى" />
       </h1>
       <p className="muted">
         <UiText source="يُستخدم رقم الهوية للتحقق من الملكية. لا يظهر في العرض العام." />
