@@ -106,7 +106,7 @@ export function AuthoritySettingsPage() {
     if (!current) return false;
     const upload_limits = Object.fromEntries(Object.entries(limits).map(([key, value]) => [key, Math.round(Number(value) * MIB)]));
     if (Object.values(limits).some((value) => !Number.isFinite(Number(value)) || Number(value) < 0.01 || Number(value) > 10)) {
-      save.setMessage("أدخل حدًا بين 0.01 و10 ميبيبايت لكل فئة.");
+      save.setMessage("أدخل حدًا بين 0.01 و10 ميغابايت لكل فئة.");
       return false;
     }
     const reportEnabled = report.schedule !== "disabled";
@@ -231,10 +231,10 @@ export function AuthoritySettingsPage() {
             {tab === "files" && (
               <>
                 <h3>حجم الرفع حسب فئة الملف</h3>
-                <p className="muted">حد واحد لكل فئة: صور، صوت، فيديو، ومستندات بصيغ آمنة شائعة. الحد الأعلى للنظام 10 ميبيبايت.</p>
+                <p className="muted">حد واحد لكل فئة: صور، صوت، فيديو، ومستندات بصيغ آمنة شائعة. الحد الأعلى للنظام 10 ميغابايت.</p>
                 <div className="form-grid">
                   {[["image", "الصور"], ["audio", "الصوت"], ["video", "الفيديو"], ["document", "المستندات"]].map(([key, label]) => (
-                    <label className="field-label" key={key}>{label} (ميبيبايت)
+                    <label className="field-label" key={key}>{label} (ميغابايت)
                       <input className="field" type="number" min="0.01" max="10" step="0.01" value={limits[key] ?? ""} onChange={(event) => setLimits({ ...limits, [key]: event.target.value })} />
                     </label>
                   ))}

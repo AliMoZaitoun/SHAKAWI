@@ -52,9 +52,12 @@ export function EmployeesAdmin() {
   const employees = useQuery({
     queryKey: ["admin-employees", page, lang, query, statusFilter, directorateFilter, roleFilter],
     queryFn: () =>
-      api<Page<Employee>>(`/admin/employees?page=${page}&page_size=${PAGE_SIZE}${query.trim() ? `&q=${encodeURIComponent(query.trim())}` : ""}${statusFilter !== "all" ? `&is_active=${statusFilter === "active"}` : ""}${directorateFilter !== "all" ? `&directorate_id=${directorateFilter}` : ""}${roleFilter !== "all" ? `&role_id=${roleFilter}` : ""}`, {
-        language: lang,
-      }),
+      api<Page<Employee>>(
+        `/admin/employees?page=${page}&page_size=${PAGE_SIZE}${query.trim() ? `&q=${encodeURIComponent(query.trim())}` : ""}${statusFilter !== "all" ? `&is_active=${statusFilter === "active"}` : ""}${directorateFilter !== "all" ? `&directorate_id=${directorateFilter}` : ""}${roleFilter !== "all" ? `&role_id=${roleFilter}` : ""}`,
+        {
+          language: lang,
+        },
+      ),
     retry: false,
   });
   const roles = useResource<Role[]>("/admin/roles", lang, canAssignRoles);
@@ -136,7 +139,10 @@ export function EmployeesAdmin() {
             username: employee.username,
             password: "",
             directorate_id: employee.directorate_id ? String(employee.directorate_id) : "",
-            role_id: employee.role_assignments.length === 1 ? String(employee.role_assignments[0].role_id) : "",
+            role_id:
+              employee.role_assignments.length === 1
+                ? String(employee.role_assignments[0].role_id)
+                : "",
             is_active: employee.is_active,
           }
         : { ...blankEmployee },
@@ -189,11 +195,13 @@ export function EmployeesAdmin() {
         </button>
       }
     >
-      {!canManageGlobally && (
+      {/* {!canManageGlobally && (
         <div className="status info employee-scope-notice" role="status">
-          {tText("يمكنك إدارة موظفي مديريتك والمديريات التابعة لها فقط. إسناد الأدوار والصلاحيات متاح للإدارة العامة.")}
+          {tText(
+            "يمكنك إدارة موظفي مديريتك والمديريات التابعة لها فقط. إسناد الأدوار والصلاحيات متاح للإدارة العامة.",
+          )}
         </div>
-      )}
+      )} */}
 
       <div className="employee-admin-summary" aria-label={tText("ملخص الموظفين")}>
         <div className="employee-summary-item">
@@ -463,12 +471,17 @@ export function EmployeesAdmin() {
           setForm={setForm}
           close={() => setShowForm(false)}
           submit={async (body) => {
-            await save.run(() =>
+            const ok = await save.run(() =>
               api(editing ? `/admin/employees/${editing.id}` : "/admin/employees", {
                 method: editing ? "PUT" : "POST",
                 body,
               }),
             );
+            if (ok) {
+              setShowForm(false);
+              setEditing(null);
+              void employees.refetch();
+            }
           }}
           tText={tText}
           message={save.message}

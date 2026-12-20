@@ -95,7 +95,7 @@ function TrackCard({ complaint }: { complaint: Complaint }) {
         !(file.type.startsWith("image/") || file.type === "application/pdf"),
     );
     if (files.length > 5 || invalidFile) {
-      setNotice(tText("اختر حتى خمسة ملفات صور أو PDF، بحد أقصى 10 ميبيبايت لكل ملف."));
+      setNotice(tText("اختر حتى خمسة ملفات صور أو PDF، بحد أقصى 10 ميغابايت لكل ملف."));
       return;
     }
     setBusy(true);
@@ -147,12 +147,11 @@ function TrackCard({ complaint }: { complaint: Complaint }) {
             : complaint.complaint_type.sla_duration_minutes
               ? formatDuration(complaint.complaint_type.sla_duration_minutes, lang)
               : tText("لم تُحدد المدة لهذا النوع بعد.")}
-          {!complaint.complaint_type.is_system &&
-            complaint.complaint_type.sla_duration_minutes && (
-              <small className="muted" style={{ display: "block" }}>
-                {tText("مدة متواصلة من وقت تقديم الشكوى، وليست أيام دوام.")}
-              </small>
-            )}
+          {!complaint.complaint_type.is_system && complaint.complaint_type.sla_duration_minutes && (
+            <small className="muted" style={{ display: "block" }}>
+              {tText("مدة متواصلة من وقت تقديم الشكوى، وليست أيام دوام.")}
+            </small>
+          )}
         </div>
       )}
       <div style={{ marginTop: 20 }}>
@@ -212,7 +211,7 @@ function TrackCard({ complaint }: { complaint: Complaint }) {
             {request.replies.map((item) => (
               <div className="status success" key={item.id}>
                 {item.text}
-                {item.attachments.map((file) => (
+                {item.attachments.map((file) =>
                   file.is_available === false || !file.file_url ? (
                     <span key={file.id} className="badge">
                       {tText("حُذف محتوى الملف وفق سياسة الاحتفاظ؛ بقي سجل الشكوى محفوظًا")}
@@ -227,8 +226,8 @@ function TrackCard({ complaint }: { complaint: Complaint }) {
                     >
                       {tText("ملف مرفق")}
                     </a>
-                  )
-                ))}
+                  ),
+                )}
               </div>
             ))}
             {request.status === "pending" && (

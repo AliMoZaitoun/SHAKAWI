@@ -29,8 +29,7 @@ export const english: Record<string, string> = {
   "استعادة الصورة الافتراضية": "Restore the default photo",
   "جارٍ حفظ الصورة...": "Saving photo…",
   "اختر ملف JPEG أو PNG أو WebP.": "Choose a JPEG, PNG, or WebP file.",
-  "حجم الصورة يتجاوز الحد الأقصى البالغ 8 ميغابايت.":
-    "The photo exceeds the 8 MB maximum size.",
+  "حجم الصورة يتجاوز الحد الأقصى البالغ 8 ميغابايت.": "The photo exceeds the 8 MB maximum size.",
   "معاينة الصورة الرئيسية": "Homepage photo preview",
   "معاينة الزخرفة مع الصورة والأزرار": "Preview the decoration with the photo and buttons",
   "صوتك مسموع": "Your voice is heard",
@@ -174,7 +173,8 @@ export const english: Record<string, string> = {
   "يجب أن تكون صورة واضحة من الوجه الأمامي للبطاقة الشخصية بحيث تظهر الحواف الأربعة للبطاقة كاملة.":
     "A clear photo of the front of your ID card, showing all four edges of the card.",
   "مرفقات اختيارية": "Optional attachments",
-  "مرفقات الشكوى منفصلة عن صورة الهوية.": "Complaint attachments are separate from your identity photo.",
+  "مرفقات الشكوى منفصلة عن صورة الهوية.":
+    "Complaint attachments are separate from your identity photo.",
   "مرفقات الشكوى المحددة": "Selected complaint attachments",
   "إزالة مرفق": "Remove attachment",
   "عنوان الشكوى": "Complaint title",
@@ -286,7 +286,7 @@ export const english: Record<string, string> = {
   "إرسال الشكوى": "Submit complaint",
   تحميل: "Loading",
   "أضف نصًا للرد أو أرفق ملفًا واحدًا على الأقل.": "Write a reply or attach at least one file.",
-  "اختر حتى خمسة ملفات صور أو PDF، بحد أقصى 10 ميبيبايت لكل ملف.":
+  "اختر حتى خمسة ملفات صور أو PDF، بحد أقصى 10 ميغابايت لكل ملف.":
     "Choose up to five image or PDF files, no larger than 10 MiB each.",
   "تعذر إرسال الرد. بقي النص والملفات محفوظة لإعادة المحاولة.":
     "Could not send the reply. Your text and files are kept for a retry.",
@@ -611,9 +611,9 @@ export const english: Record<string, string> = {
   "معاينة أثر سياسة الاحتفاظ": "Retention impact preview",
   "سيُحذف محتوى هذه الملفات فقط، مع بقاء بيانات الشكوى والتدقيق.":
     "Only these file contents will be removed; complaint and audit records remain.",
-  "ملفًا": "files",
+  ملفًا: "files",
   "إجمالي المحتوى": "Total content",
-  "قبل": "Before",
+  قبل: "Before",
   "المعاينة تتضمن وثائق هوية؛ لن يُسمح بالتفعيل.":
     "Identity documents appeared in the preview; enabling is blocked.",
   "رمز الشكوى": "Complaint code",
@@ -632,7 +632,7 @@ export const english: Record<string, string> = {
   "تم فحصها": "Scanned",
   "حُذف محتواها": "Content removed",
   إخفاقات: "Failures",
-  "اكتملت": "Completed",
+  اكتملت: "Completed",
   "بحاجة لمراجعة": "Needs review",
   "لم تُنفذ عمليات حذف بعد.": "No deletion runs yet.",
   "تعذر تحميل إعدادات الملفات.": "Could not load file settings.",
@@ -666,7 +666,8 @@ export const english: Record<string, string> = {
   "إعدادات الهوية العامة": "Public identity settings",
   "نسخة الشعار": "Logo version",
   "شعار الخدمة": "Service logo",
-  "اختر علامة واضحة تعمل جيدًا على الخلفيات الفاتحة.": "Choose a clear mark that works on light surfaces.",
+  "اختر علامة واضحة تعمل جيدًا على الخلفيات الفاتحة.":
+    "Choose a clear mark that works on light surfaces.",
   "معاينة الشعار": "Logo preview",
   "معاينة شعار الخدمة": "Service logo preview",
   "معاينة محلية": "Local preview",
@@ -750,7 +751,7 @@ export const english: Record<string, string> = {
   "بيانات التواصل": "Contact details",
   "ملخص الشكوى": "Complaint summary",
   "خدمة الشكاوى": "Complaints service",
-  "يجب ألا يتجاوز حجم الشعار 2 ميبيبايت.": "The logo must be 2 MiB or smaller.",
+  "يجب ألا يتجاوز حجم الشعار 2 ميغابايت.": "The logo must be 2 MiB or smaller.",
 };
 
 export function translateUiText(source: string, language: "ar" | "en") {

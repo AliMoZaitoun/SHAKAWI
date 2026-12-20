@@ -1,13 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import {
-  Check,
-  FileText,
-  Printer,
-  RotateCcw,
-  Save,
-  Upload,
-  X,
-} from "lucide-react";
+import { Check, FileText, Printer, RotateCcw, Save, Upload, X } from "lucide-react";
 import { api } from "../../../shared/api/client";
 import { useResource } from "../../../shared/api/hooks";
 import type { Complaint, Directorate } from "../../../shared/api/types";
@@ -106,11 +98,7 @@ function statusLabel(status: Complaint["status"], tText: (source: string) => str
   return tText(labels[status] ?? status);
 }
 
-export function ComplaintPrintPreview({
-  complaint,
-  audience,
-  canSaveDefaults = false,
-}: Props) {
+export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = false }: Props) {
   const { lang, tText } = useI18n();
   const branding = useBranding();
   const directorates = useResource<Directorate[]>("/directorates", lang);
@@ -137,9 +125,7 @@ export function ComplaintPrintPreview({
   const direction = lang === "ar" ? "rtl" : "ltr";
   const filteredNotes = useMemo(
     () =>
-      (complaint.notes ?? []).filter(
-        (note) => !note.is_internal && note.audience !== "internal",
-      ),
+      (complaint.notes ?? []).filter((note) => !note.is_internal && note.audience !== "internal"),
     [complaint.notes],
   );
   const directorateName =
@@ -148,17 +134,12 @@ export function ComplaintPrintPreview({
     "";
   const printableSections = useMemo(
     () =>
-      selectedSections.filter(
-        (section) => section !== "citizen_contact" || audience === "staff",
-      ),
+      selectedSections.filter((section) => section !== "citizen_contact" || audience === "staff"),
     [audience, selectedSections],
   );
   const logoSource = customLogoUrl || branding?.logo_url || "";
   const effectiveTitle =
-    titleOverride.trim() ||
-    template.titles[lang] ||
-    template.titles.en ||
-    tText("ملخص الشكوى");
+    titleOverride.trim() || template.titles[lang] || template.titles.en || tText("ملخص الشكوى");
 
   useEffect(() => {
     let mounted = true;
@@ -168,8 +149,7 @@ export function ComplaintPrintPreview({
         const safeSections = Array.isArray(result.default_sections)
           ? result.default_sections.filter(isSection)
           : FALLBACK_SECTIONS;
-        const safeTitles =
-          result.titles && typeof result.titles === "object" ? result.titles : {};
+        const safeTitles = result.titles && typeof result.titles === "object" ? result.titles : {};
         setTemplate({ titles: safeTitles, default_sections: safeSections });
         if (!initializedTemplate.current) {
           const initial = safeSections.length ? safeSections : FALLBACK_SECTIONS;
@@ -263,7 +243,7 @@ export function ComplaintPrintPreview({
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
-      setLogoNotice(tText("يجب ألا يتجاوز حجم الشعار 2 ميبيبايت."));
+      setLogoNotice(tText("يجب ألا يتجاوز حجم الشعار 2 ميغابايت."));
       return;
     }
     setCustomLogoUrl(URL.createObjectURL(file));
@@ -287,9 +267,7 @@ export function ComplaintPrintPreview({
       setSaveNotice(tText("تم حفظ الإعدادات الافتراضية."));
     } catch (error) {
       setSaveNotice(
-        error instanceof Error
-          ? error.message
-          : tText("تعذر حفظ الإعدادات الافتراضية."),
+        error instanceof Error ? error.message : tText("تعذر حفظ الإعدادات الافتراضية."),
       );
     } finally {
       setSavingDefaults(false);
@@ -386,10 +364,9 @@ export function ComplaintPrintPreview({
         );
       case "citizen_contact": {
         if (audience !== "staff") return null;
-        const citizenName = [
-          complaint.citizen?.first_name,
-          complaint.citizen?.last_name,
-        ].filter(Boolean).join(" ");
+        const citizenName = [complaint.citizen?.first_name, complaint.citizen?.last_name]
+          .filter(Boolean)
+          .join(" ");
         return (
           <section className="cpp-print-section" key={section}>
             <h2>{heading}</h2>
@@ -551,23 +528,27 @@ export function ComplaintPrintPreview({
                       {logoSource ? (
                         <img className="cpp-document-logo" src={logoSource} alt="" />
                       ) : (
-                      <span className="cpp-document-mark">
-                        <BrandMark size={22} />
-                      </span>
+                        <span className="cpp-document-mark">
+                          <BrandMark size={22} />
+                        </span>
                       )}
                       <div>
                         <strong>{tText("خدمة الشكاوى")}</strong>
                         <span>{tText("ملخص متابعة")}</span>
                       </div>
                     </div>
-                    <span className="cpp-document-date">{safeDate(new Date().toISOString(), lang)}</span>
+                    <span className="cpp-document-date">
+                      {safeDate(new Date().toISOString(), lang)}
+                    </span>
                   </header>
                   <div className="cpp-document-rule" />
                   <h1>{effectiveTitle}</h1>
                   <div className="cpp-document-content">
                     {printableSections.map(renderSection)}
                     {printableSections.length === 0 && (
-                      <p className="cpp-no-sections">{tText("اختر قسمًا واحدًا على الأقل للمعاينة.")}</p>
+                      <p className="cpp-no-sections">
+                        {tText("اختر قسمًا واحدًا على الأقل للمعاينة.")}
+                      </p>
                     )}
                   </div>
                   <footer className="cpp-document-footer">
@@ -579,7 +560,11 @@ export function ComplaintPrintPreview({
             </div>
 
             <footer className="cpp-dialog-footer">
-              <p>{tText("تتضمن النسخة التحديثات العامة فقط، ولا تتضمن الملاحظات الداخلية أو الملفات.")}</p>
+              <p>
+                {tText(
+                  "تتضمن النسخة التحديثات العامة فقط، ولا تتضمن الملاحظات الداخلية أو الملفات.",
+                )}
+              </p>
               <div className="cpp-actions">
                 <button
                   className="cpp-cancel-button"
