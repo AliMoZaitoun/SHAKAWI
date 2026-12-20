@@ -4,7 +4,13 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Check, Clipboard, Upload } from "lucide-react";
 import { api, upload } from "../../shared/api/client";
 import { useDirectorates, useResource } from "../../shared/api/hooks";
-import type { Citizen, Complaint, ComplaintInput, ComplaintType, PublicAuthority } from "../../shared/api/types";
+import type {
+  Citizen,
+  Complaint,
+  ComplaintInput,
+  ComplaintType,
+  PublicAuthority,
+} from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
 import { formatDuration } from "../../shared/formatDuration";
 import { FormField as Field } from "../../shared/ui/FormField";
@@ -16,7 +22,9 @@ export function NewComplaintPage() {
   const [searchParams] = useSearchParams();
   const authorityScopeId = searchParams.get("authority_id");
   const scopedAuthority = useResource<PublicAuthority>(
-    authorityScopeId ? `/complaints/public/authorities/${encodeURIComponent(authorityScopeId)}` : "/complaints/public/authorities/0",
+    authorityScopeId
+      ? `/complaints/public/authorities/${encodeURIComponent(authorityScopeId)}`
+      : "/complaints/public/authorities/0",
     lang,
     !!authorityScopeId,
   );
@@ -34,7 +42,9 @@ export function NewComplaintPage() {
     is_public: false,
   });
   const complaintTypes = useResource<ComplaintType[]>(
-    form.directorate_id ? `/complaint-types?directorate_id=${form.directorate_id}` : "/complaint-types?directorate_id=0",
+    form.directorate_id
+      ? `/complaint-types?directorate_id=${form.directorate_id}`
+      : "/complaint-types?directorate_id=0",
     lang,
     !!form.directorate_id,
   );
@@ -55,7 +65,9 @@ export function NewComplaintPage() {
     setPortalError("");
     try {
       const result = await api<{ token: string }>("/citizens/portal/link", { method: "POST" });
-      setPortalUrl(`${window.location.origin}/complaints/mine#token=${encodeURIComponent(result.token)}`);
+      setPortalUrl(
+        `${window.location.origin}/complaints/mine#token=${encodeURIComponent(result.token)}`,
+      );
     } catch (cause) {
       setPortalError(cause instanceof Error ? cause.message : tText("تعذر إنشاء رابط الشكاوى."));
     }
@@ -98,7 +110,10 @@ export function NewComplaintPage() {
       }
       if (idPhoto && savedCitizen && !idPhotoUploaded) {
         try {
-          await upload(`/citizens/${savedCitizen}/id-image/?directorate_id=${form.directorate_id}`, idPhoto);
+          await upload(
+            `/citizens/${savedCitizen}/id-image/?directorate_id=${form.directorate_id}`,
+            idPhoto,
+          );
         } catch (cause) {
           setStep(1); // let the citizen pick another photo
           throw cause;
@@ -137,9 +152,14 @@ export function NewComplaintPage() {
   if (authorityScopeId && scopedAuthority.data && !scopedAuthority.data.accepting_complaints) {
     return (
       <div className="panel" role="status">
-        <h1><UiText source="الجهة لا تستقبل الشكاوى حاليًا" /></h1>
+        <h1>
+          <UiText source="الجهة لا تستقبل الشكاوى حاليًا" />
+        </h1>
         <p className="muted">{scopedAuthority.data.name}</p>
-        <Link className="btn secondary" to={`/?authority_id=${encodeURIComponent(authorityScopeId)}`}>
+        <Link
+          className="btn secondary"
+          to={`/?authority_id=${encodeURIComponent(authorityScopeId)}`}
+        >
           <UiText source="العودة إلى صفحة الجهة" />
         </Link>
       </div>
@@ -160,18 +180,26 @@ export function NewComplaintPage() {
           <UiText source="احتفظ برمز المتابعة الخاص. لا يمكن استعادته من هذه الصفحة." />
         </p>
         <section className="status info" aria-label={tText("رابط جميع الشكاوى")}>
-          <b><UiText source="رابط جميع شكاويك" /></b>
+          <b>
+            <UiText source="رابط جميع شكاويك" />
+          </b>
           <p className="muted">
             <UiText source="يظل هذا الرابط نفسه عند تقديم شكاوى أخرى. لا تشاركه مع أحد لأنه يتيح عرض جميع شكاويك." />
           </p>
           {portalUrl ? (
             <>
-              <a href={portalUrl} dir="ltr" data-testid="citizen-complaints-link">{portalUrl}</a>
+              <a href={portalUrl} dir="ltr" data-testid="citizen-complaints-link">
+                {portalUrl}
+              </a>
               <div className="row" style={{ marginTop: 8 }}>
                 <Link className="btn secondary" to={portalUrl.replace(window.location.origin, "")}>
                   <UiText source="عرض جميع الشكاوى" />
                 </Link>
-                <button className="btn secondary" type="button" onClick={() => void navigator.clipboard?.writeText(portalUrl)}>
+                <button
+                  className="btn secondary"
+                  type="button"
+                  onClick={() => void navigator.clipboard?.writeText(portalUrl)}
+                >
                   <Clipboard size={16} /> <UiText source="نسخ الرابط" />
                 </button>
               </div>
@@ -179,7 +207,11 @@ export function NewComplaintPage() {
           ) : (
             <>
               {portalError && <p role="alert">{portalError}</p>}
-              <button className="btn secondary" type="button" onClick={() => void issuePortalLink()}>
+              <button
+                className="btn secondary"
+                type="button"
+                onClick={() => void issuePortalLink()}
+              >
                 <UiText source="إنشاء رابط الشكاوى" />
               </button>
             </>
@@ -262,10 +294,7 @@ export function NewComplaintPage() {
             setStep(2);
           }}
         >
-          <p className="muted full">
-            <UiText source="أدخل اسمك الثلاثي كما هو في الهوية: الاسم الأول والأوسط في الحقل الأول، واسم العائلة في الثاني." />
-          </p>
-          <Field label="الاسم الأول والأوسط">
+          <Field label="الاسم الأول">
             <input
               required
               minLength={2}

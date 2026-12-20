@@ -42,33 +42,33 @@ def report_public_text(complaint_id: int, data: ReportInput, request: Request,
     return {"message": "تم استلام البلاغ للمراجعة. لا يؤدي البلاغ وحده إلى إخفاء النصوص."}
 
 
-@router.get("/submit-qr.png")
-def submit_qr(request: Request, download: bool = False, authority_id: str | None = None,
-              db: Session = Depends(get_db)):
-    """Return a QR code for the global submission form or a scoped authority page.
+# @router.get("/submit-qr.png")
+# def submit_qr(request: Request, download: bool = False, authority_id: str | None = None,
+#               db: Session = Depends(get_db)):
+#     """Return a QR code for the global submission form or a scoped authority page.
 
-    ``authority_id`` is the authority's public GUID. The QR encodes that GUID so
-    the link stays stable and non-enumerable.
-    """
-    import qrcode
+#     ``authority_id`` is the authority's public GUID. The QR encodes that GUID so
+#     the link stays stable and non-enumerable.
+#     """
+#     import qrcode
 
-    target_path = "/complaints/new"
-    filename = "submit-complaint-qr.png"
-    if authority_id is not None:
-        from app.services.authority_access import resolve_public_directorate
-        row = resolve_public_directorate(db, authority_id)
-        if row is None:
-            raise HTTPException(404, "الهيئة غير موجودة")
-        target_path = f"/?authority_id={row.public_id}"
-        filename = f"authority-{row.public_id}-qr.png"
-    target = str(request.base_url).rstrip("/") + target_path
-    image = qrcode.make(target, box_size=8, border=4)
-    output = BytesIO()
-    image.save(output, format="PNG")
-    headers = {}
-    if download:
-        headers["Content-Disposition"] = f'attachment; filename="{filename}"'
-    return Response(content=output.getvalue(), media_type="image/png", headers=headers)
+#     target_path = "/complaints/new"
+#     filename = "submit-complaint-qr.png"
+#     if authority_id is not None:
+#         from app.services.authority_access import resolve_public_directorate
+#         row = resolve_public_directorate(db, authority_id)
+#         if row is None:
+#             raise HTTPException(404, "الهيئة غير موجودة")
+#         target_path = f"/?authority_id={row.public_id}"
+#         filename = f"authority-{row.public_id}-qr.png"
+#     target = str(request.base_url).rstrip("/") + target_path
+#     image = qrcode.make(target, box_size=8, border=4)
+#     output = BytesIO()
+#     image.save(output, format="PNG")
+#     headers = {}
+#     if download:
+#         headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+#     return Response(content=output.getvalue(), media_type="image/png", headers=headers)
 
 
 @router.get("/authorities/{identifier}")

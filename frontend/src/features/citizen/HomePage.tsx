@@ -22,7 +22,9 @@ export function HomePage() {
   const [searchParams] = useSearchParams();
   const authorityId = searchParams.get("authority_id") ?? "";
   const authority = useResource<PublicAuthority>(
-    authorityId ? `/complaints/public/authorities/${encodeURIComponent(authorityId)}` : "/complaints/public/authorities/0",
+    authorityId
+      ? `/complaints/public/authorities/${encodeURIComponent(authorityId)}`
+      : "/complaints/public/authorities/0",
     lang,
     !!authorityId,
   );
@@ -58,7 +60,10 @@ export function HomePage() {
           </p>
           <div className="citizen-hero-actions">
             {(!authorityId || authority.data?.accepting_complaints !== false) && (
-              <Link className="citizen-action citizen-action-primary" to={`/complaints/new${scopeQuery}`}>
+              <Link
+                className="citizen-action citizen-action-primary"
+                to={`/complaints/new${scopeQuery}`}
+              >
                 <span>{tText("تقديم شكوى")}</span>
                 <Send size={19} aria-hidden="true" />
               </Link>
@@ -69,7 +74,9 @@ export function HomePage() {
             </Link>
           </div>
           {authorityId && authority.data && !authority.data.accepting_complaints && (
-            <div className="status info" role="status">{tText("هذه الجهة لا تستقبل الشكاوى حاليًا.")}</div>
+            <div className="status info" role="status">
+              {tText("هذه الجهة لا تستقبل الشكاوى حاليًا.")}
+            </div>
           )}
           <div className="citizen-hero-assurance">
             <ShieldCheck size={17} aria-hidden="true" />
@@ -107,7 +114,7 @@ export function HomePage() {
         </span>
       </Link>
 
-      <section className="citizen-qr-card" aria-labelledby="citizen-qr-title">
+      {/* <section className="citizen-qr-card" aria-labelledby="citizen-qr-title">
         <div className="citizen-qr-copy">
           <strong id="citizen-qr-title">
             {tText(authorityId ? "رمز ورابط الصفحة العامة لهذه الهيئة" : "امسح الرمز لفتح نموذج تقديم الشكوى")}
@@ -126,7 +133,7 @@ export function HomePage() {
           width={176}
           height={176}
         />
-      </section>
+      </section> */}
 
       <div className="citizen-privacy-note">
         <span className="citizen-privacy-icon">
@@ -134,9 +141,7 @@ export function HomePage() {
         </span>
         <p>
           <strong>{tText("خصوصيتك محفوظة")}</strong>
-          <span>
-            {tText("معلوماتك الشخصية ومرفقاتك لا تظهر ضمن الشكاوى العامة.")}
-          </span>
+          <span>{tText("معلوماتك الشخصية ومرفقاتك لا تظهر ضمن الشكاوى العامة.")}</span>
         </p>
       </div>
     </div>
