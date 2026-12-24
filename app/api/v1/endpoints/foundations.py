@@ -80,16 +80,16 @@ def download(identifier: int, request: Request, db: Session = Depends(get_db)):
                     continue
         if not authorized:
             raise HTTPException(403, "لا تملك صلاحية تنزيل الملف")
-if file.storage_disk == "supabase":
-        data = read_protected_file(file)
-        safe_name = quote(file.original_name or "file")
-        return Response(
-            content=data,
-            media_type="application/octet-stream",
-            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{safe_name}"},
-        )
-    path = protected_path(file)
-    return FileResponse(path, filename=file.original_name, media_type="application/octet-stream")
+        if file.storage_disk == "supabase":
+            data = read_protected_file(file)
+            safe_name = quote(file.original_name or "file")
+            return Response(
+                content=data,
+                media_type="application/octet-stream",
+                headers={"Content-Disposition": f"attachment; filename*=UTF-8''{safe_name}"},
+            )
+        path = protected_path(file)
+        return FileResponse(path, filename=file.original_name, media_type="application/octet-stream")
 
 
 @router.get("/admin/audit-events")
