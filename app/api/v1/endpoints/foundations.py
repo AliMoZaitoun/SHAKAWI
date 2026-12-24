@@ -1,6 +1,7 @@
 """Private files/history and global audit. No public file-serving mount."""
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
+from urllib.parse import quote
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from app.db.session import get_db
@@ -9,7 +10,7 @@ from app.models.foundations import (
 )
 from app.models.complaint import Complaint, EvidenceReply, EvidenceRequest
 from app.services.access import require_permission, check_permission
-from app.services.file_catalog import protected_path
+from app.services.file_catalog import protected_path, read_protected_file
 from app.services.access_admin import directorate_or_422
 from app.core.security import (
     current_employee, employee_if_authenticated, authorize_reader, authorize_owner, authorize_complaint,
@@ -79,6 +80,14 @@ def download(identifier: int, request: Request, db: Session = Depends(get_db)):
                     continue
         if not authorized:
             raise HTTPException(403, "لا تملك صلاحية تنزيل الملف")
+if file.storage_disk == "supabase":
+        data = read_protected_file(file)
+        safe_name = quote(file.original_name or "file")
+        return Response(
+            content=data,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{safe_name}"},
+        )
     path = protected_path(file)
     return FileResponse(path, filename=file.original_name, media_type="application/octet-stream")
 

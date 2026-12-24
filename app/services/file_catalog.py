@@ -8,7 +8,7 @@ from app.models.complaint import Attachment, EvidenceFile
 from app.models.user import Citizen
 from app.models.foundations import StoredFile, ComplaintFile, CitizenFile, EvidenceReplyFile
 from app.services.request_context import request_context
-from app.services.uploads import UPLOAD_DIR
+from app.services.uploads import SUPABASE_PREFIX, UPLOAD_DIR, read_upload_bytes
 
 
 def catalog_file(conn, path, mime=None, name=None, user_id=None):
@@ -16,20 +16,38 @@ def catalog_file(conn, path, mime=None, name=None, user_id=None):
     existing = conn.execute(select(table.c.id).where(table.c.storage_key == path)).scalar()
     if existing:
         return existing
-    resolved = Path(path).resolve()
+
+    is_supabase = isinstance(path, str) and path.startswith(SUPABASE_PREFIX)
+    storage_disk = "supabase" if is_supabase else "local"
     size = checksum = None
-    # Missing legacy bytes remain explicitly missing; never read outside uploads.
-    if resolved.is_relative_to(UPLOAD_DIR.resolve()) and resolved.is_file():
-        size = resolved.stat().st_size
-        digest = hashlib.sha256()
-        with resolved.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(65536), b""):
-                digest.update(chunk)
-        checksum = digest.hexdigest()
+
+    if is_supabase:
+        try:
+            raw = read_upload_bytes(path)
+            size = len(raw)
+            checksum = hashlib.sha256(raw).hexdigest()
+        except FileNotFoundError:
+            pass
+    else:
+        resolved = Path(path).resolve()
+        # Missing legacy bytes remain explicitly missing; never read outside uploads.
+        if resolved.is_relative_to(UPLOAD_DIR.resolve()) and resolved.is_file():
+            size = resolved.stat().st_size
+            digest = hashlib.sha256()
+            with resolved.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(65536), b""):
+                    digest.update(chunk)
+            checksum = digest.hexdigest()
+
+    display_name = name or (path[len(SUPABASE_PREFIX):] if is_supabase else Path(path).name)
     result = conn.execute(table.insert().values(
-        storage_key=path, storage_disk="local", original_name=name or Path(path).name,
-        mime_type=mime or mimetypes.guess_type(path)[0] or "application/octet-stream",
-        size_bytes=size, checksum=checksum, uploaded_by_user_id=user_id,
+        storage_key=path,
+        storage_disk=storage_disk,
+        original_name=display_name,
+        mime_type=mime or mimetypes.guess_type(display_name)[0] or "application/octet-stream",
+        size_bytes=size,
+        checksum=checksum,
+        uploaded_by_user_id=user_id,
     ))
     return result.inserted_primary_key[0]
 
@@ -120,3 +138,14 @@ def protected_path(file):
     if file.storage_disk != "local" or not path.is_relative_to(UPLOAD_DIR.resolve()) or not path.is_file():
         raise HTTPException(404, "الملف غير موجود في التخزين")
     return path
+
+def read_protected_file(file) -> bytes:
+    from fastapi import HTTPException
+    if file.purged_at is not None:
+        raise HTTPException(410, "حُذف محتوى الملف وفق سياسة الاحتفاظ؛ بقي سجل الشكوى محفوظًا")
+    if file.storage_disk == "supabase":
+        try:
+            return read_upload_bytes(file.storage_key)
+        except FileNotFoundError:
+            raise HTTPException(404, "الملف غير موجود في التخزين")
+    return protected_path(file).read_bytes()
