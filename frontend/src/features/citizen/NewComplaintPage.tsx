@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { setBrandAuthority } from "../../shared/branding/Branding";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Check, Clipboard, Upload } from "lucide-react";
@@ -39,7 +39,7 @@ export function NewComplaintPage() {
     details: "",
     complaint_type_id: "",
     directorate_id: "",
-    is_public: false,
+    is_public: true,
   });
   const complaintTypes = useResource<ComplaintType[]>(
     form.directorate_id
@@ -50,6 +50,7 @@ export function NewComplaintPage() {
   );
   const [idPhoto, setIdPhoto] = useState<File | null>(null);
   const [idPhotoUploaded, setIdPhotoUploaded] = useState(false);
+  const idPhotoInputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [citizenId, setCitizenId] = useState<number | null>(null);
   const [complaint, setComplaint] = useState<Complaint | null>(null);
@@ -60,6 +61,13 @@ export function NewComplaintPage() {
   const [createdId, setCreatedId] = useState<number | null>(null);
   const set = (name: keyof typeof form, value: string | boolean) =>
     setForm((previous) => ({ ...previous, [name]: value }));
+
+  useEffect(() => {
+    if (step !== 1 || !idPhotoInputRef.current) return;
+    const dt = new DataTransfer();
+    if (idPhoto) dt.items.add(idPhoto);
+    idPhotoInputRef.current.files = dt.files;
+  }, [step, idPhoto]);
 
   async function issuePortalLink() {
     setPortalError("");
@@ -319,38 +327,63 @@ export function NewComplaintPage() {
           <Field label="رقم الهاتف">
             <input
               required
-              minLength={8}
-              maxLength={20}
-              pattern="[+]?[0-9]{8,20}"
+              type="tel"
+              inputMode="numeric"
+              minLength={10}
+              maxLength={10}
+              pattern="09[0-9]{8}"
+              title={tText("يجب أن يتكون رقم الهاتف من 10 أرقام")}
               className="field"
               dir="ltr"
               value={form.phone}
-              onChange={(event) => set("phone", event.target.value)}
+              onChange={(event) => set("phone", event.target.value.replace(/\D/g, ""))}
             />
           </Field>
           <Field label="الرقم الوطني">
             <input
               required
-              minLength={5}
-              maxLength={20}
-              pattern="[0-9]{5,20}"
+              inputMode="numeric"
+              minLength={11}
+              maxLength={11}
+              pattern="[0-9]{11}"
+              title={tText("يجب أن يتكون الرقم الوطني من 11 رقمًا")}
               className="field"
               dir="ltr"
               value={form.national_id}
-              onChange={(event) => set("national_id", event.target.value)}
+              onChange={(event) => set("national_id", event.target.value.replace(/\D/g, ""))}
             />
           </Field>
           <Field label="صورة الهوية (مطلوبة)" full>
             <input
-              required={!idPhotoUploaded}
+              required={!idPhoto && !idPhotoUploaded}
               type="file"
               accept="image/*"
               className="field"
               onChange={(event) => {
-                setIdPhoto(event.target.files?.[0] ?? null);
+                const selected = event.target.files?.[0];
+                if (!selected) return; // حتى ما تنمسح إذا فتح نافذة الملفات وكبس Cancel
+                setIdPhoto(selected);
                 setIdPhotoUploaded(false);
               }}
+              ref={idPhotoInputRef}
             />
+            {idPhoto && (
+              <div className="row" style={{ marginTop: 8 }}>
+                <span className="muted" dir="auto">
+                  {tText("الصورة المحددة")}: {idPhoto.name}
+                </span>
+                <button
+                  type="button"
+                  className="btn secondary"
+                  onClick={() => {
+                    setIdPhoto(null);
+                    setIdPhotoUploaded(false);
+                  }}
+                >
+                  <UiText source="إزالة" />
+                </button>
+              </div>
+            )}
             <p className="muted" style={{ marginTop: 6 }}>
               <UiText source="يجب أن تكون صورة واضحة من الوجه الأمامي للبطاقة الشخصية بحيث تظهر الحواف الأربعة للبطاقة كاملة." />
             </p>
