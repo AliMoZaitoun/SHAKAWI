@@ -252,32 +252,52 @@ async def show_telegram_id(message: Message):
     if message.chat.type == "private":
         await message.answer(f"معرّف حسابك الرقمي: {message.from_user.id}")
 
-@router.message(F.text.startswith("/recover ") | F.text.startswith("/link "))
-async def ownership_command(message: Message, state: FSMContext):
+async def _prompt_ownership(message: Message, state: FSMContext, command: str, token: str):
     if message.chat.type != "private":
         await message.answer("استعادة الوصول والربط متاحان في المحادثة الخاصة مع البوت فقط.")
         return
-    parts = message.text.strip().split(maxsplit=1)
-    command = parts[0]
-    token = parts[1] if len(parts) > 1 else ""
     if command not in {"/recover", "/link"} or not 32 <= len(token) <= 100:
         await message.answer("الطلب غير صالح. أنشئ طلبًا جديدًا من الموقع.")
         return
     nonce = secrets.token_hex(8)
-    await state.update_data(ownership_token=token, ownership_action=command,
-                            ownership_nonce=nonce)
+    await state.update_data(
+        ownership_token=token,
+        ownership_action=command,
+        ownership_nonce=nonce,
+    )
     text = (
         "هل بدأت طلب استعادة في الموقع؟ الموافقة ستسمح لذلك المتصفح بالوصول إلى شكاواك. "
         "لا توافق على طلب أرسله لك شخص آخر."
         if command == "/recover" else
-        "هل أنشأت رمز الربط بنفسك من جلستك الموثوقة في الموقع؟ "
+        "هل أنشأت طلب الربط بنفسك من جلستك الموثوقة في الموقع؟ "
         "الموافقة ستربط سجل المواطن بهذا الحساب وتستبدل حساب تيليغرام السابق إن وجد."
     )
-    await message.answer(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="أوافق", callback_data=f"ownership_yes_{nonce}"),
-         InlineKeyboardButton(text="رفض", callback_data=f"ownership_no_{nonce}")]
-    ]))
+    await message.answer(
+        text,
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [
+                InlineKeyboardButton(text="أوافق", callback_data=f"ownership_yes_{nonce}"),
+                InlineKeyboardButton(text="رفض", callback_data=f"ownership_no_{nonce}"),
+            ]
+        ]),
+    )
 
+
+@router.message(F.text.startswith("/start link_") | F.text.startswith("/start recover_"))
+async def start_ownership_deeplink(message: Message, state: FSMContext):
+    payload = message.text.strip().split(maxsplit=1)[1]
+    if payload.startswith("link_"):
+        await _prompt_ownership(message, state, "/link", payload[len("link_"):])
+    elif payload.startswith("recover_"):
+        await _prompt_ownership(message, state, "/recover", payload[len("recover_"):])
+
+
+@router.message(F.text.startswith("/recover ") | F.text.startswith("/link "))
+async def ownership_command(message: Message, state: FSMContext):
+    parts = message.text.strip().split(maxsplit=1)
+    command = parts[0]
+    token = parts[1] if len(parts) > 1 else ""
+    await _prompt_ownership(message, state, command, token)
 
 @router.callback_query(F.data.startswith("ownership_"))
 async def ownership_confirmation(callback: CallbackQuery, state: FSMContext):

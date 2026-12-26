@@ -56,6 +56,13 @@ export function NewComplaintPage() {
   const [complaint, setComplaint] = useState<Complaint | null>(null);
   const [portalUrl, setPortalUrl] = useState("");
   const [portalError, setPortalError] = useState("");
+
+  const [telegramLinkUrl, setTelegramLinkUrl] = useState("");
+  const [telegramLinkError, setTelegramLinkError] = useState("");
+  const [recoveryKey, setRecoveryKey] = useState("");
+  const [recoveryError, setRecoveryError] = useState("");
+  const [accessBusy, setAccessBusy] = useState<"telegram" | "key" | null>(null);
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [createdId, setCreatedId] = useState<number | null>(null);
@@ -78,6 +85,56 @@ export function NewComplaintPage() {
       );
     } catch (cause) {
       setPortalError(cause instanceof Error ? cause.message : tText("تعذر إنشاء رابط الشكاوى."));
+    }
+  }
+
+  function downloadRecoveryKeyFile(key: string) {
+    const blob = new Blob([`${key}\n`], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "shakwa-recovery-key.txt";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function requestTelegramLink() {
+    setTelegramLinkError("");
+    setAccessBusy("telegram");
+    try {
+      const result = await api<{ token: string; bot_url?: string | null }>(
+        "/citizens/recovery/telegram/link",
+        { method: "POST" },
+      );
+      if (result.bot_url) {
+        setTelegramLinkUrl(result.bot_url);
+      } else {
+        setTelegramLinkError(tText("معرّف البوت غير مضبوط على الخادم حاليًا (BOT_USERNAME)."));
+      }
+    } catch (cause) {
+      setTelegramLinkError(
+        cause instanceof Error ? cause.message : tText("تعذر إنشاء رابط تيليغرام."),
+      );
+    } finally {
+      setAccessBusy(null);
+    }
+  }
+
+  async function requestRecoveryKey() {
+    setRecoveryError("");
+    setAccessBusy("key");
+    try {
+      const result = await api<{ key: string }>("/citizens/recovery/key", { method: "POST" });
+      setRecoveryKey(result.key);
+      downloadRecoveryKeyFile(result.key);
+    } catch (cause) {
+      setRecoveryError(
+        cause instanceof Error ? cause.message : tText("تعذر إصدار مفتاح الاستعادة."),
+      );
+    } finally {
+      setAccessBusy(null);
     }
   }
 
@@ -251,9 +308,86 @@ export function NewComplaintPage() {
         <Link className="btn" to="/track">
           <UiText source="فتح المتابعة" />
         </Link>
-        <p className="muted">
-          <UiText source="إصدار مفتاح الاستعادة اختياري ولا يحدث تلقائيًا. استخدم صفحة استعادة الوصول عند الحاجة." />
-        </p>
+        <section
+          className="status info"
+          aria-label={tText("حفظ الوصول إلى حسابك")}
+          style={{ marginTop: 16 }}
+        >
+          <b>
+            <UiText source="احفظ وصولك لحسابك" />
+          </b>
+          <p className="muted">
+            <UiText source="لتقديم شكاوى لاحقًا أو فتح حسابك من جهاز آخر، اربط تيليغرام (الأسهل) أو نزّل مفتاح استعادة احتياطي." />
+          </p>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            {telegramLinkUrl ? (
+              <a className="btn" href={telegramLinkUrl} target="_blank" rel="noreferrer">
+                <UiText source="فتح في تيليغرام للتأكيد" />
+              </a>
+            ) : (
+              <button
+                type="button"
+                className="btn"
+                disabled={accessBusy !== null}
+                onClick={() => void requestTelegramLink()}
+              >
+                {accessBusy === "telegram" ? (
+                  <UiText source="جارٍ التجهيز…" />
+                ) : (
+                  <UiText source="ربط حسابي بتيليغرام" />
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={accessBusy !== null}
+              onClick={() => void requestRecoveryKey()}
+            >
+              {accessBusy === "key" ? (
+                <UiText source="جارٍ الإصدار…" />
+              ) : (
+                <UiText source={recoveryKey ? "إصدار مفتاح جديد" : "تنزيل مفتاح استعادة"} />
+              )}
+            </button>
+          </div>
+          {telegramLinkError && (
+            <p role="alert" style={{ marginTop: 8 }}>
+              {telegramLinkError}
+            </p>
+          )}
+          {recoveryError && (
+            <p role="alert" style={{ marginTop: 8 }}>
+              {recoveryError}
+            </p>
+          )}
+          {recoveryKey && (
+            <div style={{ marginTop: 10 }}>
+              <p className="muted">
+                <UiText source="تم تنزيل المفتاح. احفظه في مكان آمن ولن يُعرض مرة أخرى:" />
+              </p>
+              <div className="status info code" dir="ltr">
+                {recoveryKey}
+              </div>
+              <div className="row" style={{ gap: 8, marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="btn secondary"
+                  onClick={() => void navigator.clipboard?.writeText(recoveryKey)}
+                >
+                  <Clipboard size={16} /> <UiText source="نسخ المفتاح" />
+                </button>
+                <button
+                  type="button"
+                  className="btn secondary"
+                  onClick={() => downloadRecoveryKeyFile(recoveryKey)}
+                >
+                  <UiText source="تنزيل مرة أخرى" />
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
       </div>
     );
   }

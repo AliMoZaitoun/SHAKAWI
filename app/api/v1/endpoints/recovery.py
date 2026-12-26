@@ -5,6 +5,7 @@ requires a private, session-bound nonce and approval by the original Telegram.
 """
 import secrets
 import time
+import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -18,6 +19,7 @@ from app.models.user import Citizen
 from app.schemas.user import CitizenResponse
 
 router = APIRouter()
+BOT_USERNAME = os.getenv("BOT_USERNAME", "").strip().lstrip("@")
 
 
 class Credential(BaseModel):
@@ -31,6 +33,12 @@ class TelegramProof(Credential):
 class RecoveryStart(BaseModel):
     telegram_id: int = Field(gt=0)
     consent: bool
+
+
+def _bot_url(action: str, token: str) -> str | None:
+    if not BOT_USERNAME:
+        return None
+    return f"https://t.me/{BOT_USERNAME}?start={action}_{token}"
 
 
 def owner(request, db):
@@ -119,7 +127,7 @@ def start(data: RecoveryStart, request: Request, db: Session = Depends(get_db)):
     citizen = db.query(Citizen).filter_by(telegram_id=data.telegram_id).first()
     # Same response shape for unknown accounts; do not expose existence.
     token = challenge(db, citizen, "recover", browser) if citizen else secrets.token_urlsafe(32)
-    return {"token": token, "expires_in": 600}
+    return {"token": token, "expires_in": 600, "bot_url": _bot_url("recover", token)}
 
 
 @router.post("/telegram/approve", dependencies=[Depends(require_bot)])
@@ -166,7 +174,8 @@ def finish(data: Credential, request: Request, db: Session = Depends(get_db)):
 def link(request: Request, db: Session = Depends(get_db)):
     check_recovery_rate(request)
     citizen = owner(request, db)
-    return {"token": challenge(db, citizen, "link"), "expires_in": 600}
+    token = challenge(db, citizen, "link")
+    return {"token": token, "expires_in": 600, "bot_url": _bot_url("link", token)}
 
 
 @router.post("/telegram/confirm-link", dependencies=[Depends(require_bot)],
