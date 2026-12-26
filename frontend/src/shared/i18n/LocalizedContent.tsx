@@ -752,6 +752,63 @@ export const english: Record<string, string> = {
   "ملخص الشكوى": "Complaint summary",
   "خدمة الشكاوى": "Complaints service",
   "يجب ألا يتجاوز حجم الشعار 2 ميغابايت.": "The logo must be 2 MiB or smaller.",
+
+  // التحقق من حقول نموذج تقديم الشكوى
+  "الاسم الأول يجب أن يكون بين 2 و50 حرفًا وبدون أرقام.":
+    "First name must be 2 to 50 characters with no numbers.",
+  "اسم العائلة يجب أن يكون بين 2 و50 حرفًا وبدون أرقام.":
+    "Last name must be 2 to 50 characters with no numbers.",
+  "يجب أن يتكون رقم الهاتف من 10 أرقام ويبدأ بـ 09.":
+    "Phone number must be 10 digits starting with 09.",
+  "يجب أن يتكون رقم الهاتف من 10 أرقام": "Phone number must be 10 digits",
+  "يجب أن يتكون الرقم الوطني من 11 رقمًا.": "National ID must be 11 digits.",
+  "يجب أن يتكون الرقم الوطني من 11 رقمًا": "National ID must be 11 digits",
+  "عنوان الشكوى يجب أن يكون 5 محارف على الأقل.": "Complaint title must be at least 5 characters.",
+  "يرجى اختيار الجهة.": "Please choose a directorate.",
+  "يرجى اختيار نوع الشكوى.": "Please choose a complaint type.",
+  "التفاصيل يجب أن تكون 10 محارف على الأقل.": "Details must be at least 10 characters.",
+  "يرجى تصحيح بيانات المواطن قبل الإرسال.": "Please fix the citizen details before submitting.",
+  "يرجى تصحيح الحقول المحددة قبل الإرسال.": "Please fix the highlighted fields before submitting.",
+  "يرجى تصحيح الحقول المحددة قبل المتابعة.": "Please fix the highlighted fields before continuing.",
+  "الصورة المحددة": "Selected photo",
+  "الجهة لا تستقبل الشكاوى حاليًا": "This authority is not accepting complaints right now",
+  "العودة إلى صفحة الجهة": "Back to authority page",
+
+  // شاشة الاستلام المبسّطة وربط تيليغرام
+  "احتفظ برمز المتابعة لمتابعة حالة هذه الشكوى.":
+    "Save this tracking code to check the status of your complaint.",
+  "تابع كل شكاويك من مكان واحد": "Manage all your complaints in one place",
+  "اربط حسابك بتيليغرام ليصلك تحديث فوري وتتمكن من تقديم شكاوى لاحقًا من أي جهاز.":
+    "Link your Telegram account to get instant updates and submit future complaints from any device.",
+  "حفظ الوصول إلى حسابك": "Save access to your account",
+  "فتح في تيليغرام للتأكيد": "Open in Telegram to confirm",
+  "ربط حسابي بتيليغرام": "Link my Telegram",
+  "جارٍ التجهيز…": "Preparing…",
+  "جارٍ الإصدار…": "Generating…",
+  "معرّف البوت غير مضبوط على الخادم حاليًا (BOT_USERNAME).":
+    "Bot username is not configured on the server (BOT_USERNAME).",
+  "تعذر إنشاء رابط تيليغرام.": "Could not create Telegram link.",
+  "تعذر إصدار مفتاح الاستعادة.": "Could not issue recovery key.",
+  "لا أستخدم تيليغرام؟ خيارات حفظ أخرى": "Don't use Telegram? Other save options",
+  "رابط جميع شكاويك": "All complaints link",
+  "رابط جميع الشكاوى": "All complaints link",
+  "لا تشارك هذا الرابط مع أحد لأنه يتيح عرض جميع شكاويك.":
+    "Do not share this link with anyone; it grants access to all your complaints.",
+  "عرض جميع الشكاوى": "View all complaints",
+  "نسخ الرابط": "Copy link",
+  "إنشاء رابط الشكاوى": "Create complaints link",
+  "تعذر إنشاء رابط الشكاوى.": "Could not create complaints link.",
+  "مفتاح استعادة احتياطي": "Backup recovery key",
+  "لتقديم شكاوى لاحقًا من جهاز آخر دون تيليغرام.":
+    "To submit future complaints from another device without Telegram.",
+  "إصدار مفتاح جديد": "Generate a new key",
+  "تنزيل مفتاح استعادة": "Download recovery key",
+  "تم تنزيل المفتاح. احفظه في مكان آمن ولن يُعرض مرة أخرى:":
+    "Key downloaded. Store it safely; it will not be shown again:",
+  "تنزيل مرة أخرى": "Download again",
+
+  "إيصال / محفوظ": "RECEIPT / SAVED",
+  "خدمة المواطن / شكوى جديدة": "CITIZEN SERVICE / NEW COMPLAINT",
 };
 
 export function translateUiText(source: string, language: "ar" | "en") {

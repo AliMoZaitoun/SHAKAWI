@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { setBrandAuthority } from "../../shared/branding/Branding";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Check, Clipboard, Upload } from "lucide-react";
@@ -65,9 +65,77 @@ export function NewComplaintPage() {
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [createdId, setCreatedId] = useState<number | null>(null);
-  const set = (name: keyof typeof form, value: string | boolean) =>
+
+  const clearFieldError = (name: string) => {
+    setFieldErrors((previous) => {
+      if (!previous[name]) return previous;
+      const next = { ...previous };
+      delete next[name];
+      return next;
+    });
+  };
+
+  const set = (name: keyof typeof form, value: string | boolean) => {
     setForm((previous) => ({ ...previous, [name]: value }));
+    clearFieldError(name);
+  };
+
+  function addFiles(selectedList: FileList | null) {
+    if (!selectedList || selectedList.length === 0) return;
+    const incoming = Array.from(selectedList);
+    setFiles((previous) => {
+      const existingKeys = new Set(previous.map((f) => `${f.name}-${f.size}-${f.lastModified}`));
+      const uniqueIncoming = incoming.filter(
+        (f) => !existingKeys.has(`${f.name}-${f.size}-${f.lastModified}`),
+      );
+      return [...previous, ...uniqueIncoming];
+    });
+  }
+
+  function validateStep1() {
+    const nextErrors: Record<string, string> = {};
+    const first = form.first_name.trim();
+    const last = form.last_name.trim();
+
+    if (first.length < 2 || first.length > 50 || /[0-9٠-٩]/.test(first)) {
+      nextErrors.first_name = tText("الاسم الأول يجب أن يكون بين 2 و50 حرفًا وبدون أرقام.");
+    }
+    if (last.length < 2 || last.length > 50 || /[0-9٠-٩]/.test(last)) {
+      nextErrors.last_name = tText("اسم العائلة يجب أن يكون بين 2 و50 حرفًا وبدون أرقام.");
+    }
+    if (!/^09[0-9]{8}$/.test(form.phone)) {
+      nextErrors.phone = tText("يجب أن يتكون رقم الهاتف من 10 أرقام ويبدأ بـ 09.");
+    }
+    if (!/^[0-9]{11}$/.test(form.national_id)) {
+      nextErrors.national_id = tText("يجب أن يتكون الرقم الوطني من 11 رقمًا.");
+    }
+    if (!idPhoto && !idPhotoUploaded) {
+      nextErrors.id_photo = tText("صورة الهوية مطلوبة.");
+    }
+    return nextErrors;
+  }
+
+  function validateStep2() {
+    const nextErrors: Record<string, string> = {};
+    const title = form.title.trim();
+    const details = form.details.trim();
+
+    if (title.length < 5) {
+      nextErrors.title = tText("عنوان الشكوى يجب أن يكون 5 محارف على الأقل.");
+    }
+    if (!form.directorate_id) {
+      nextErrors.directorate_id = tText("يرجى اختيار الجهة.");
+    }
+    if (!form.complaint_type_id) {
+      nextErrors.complaint_type_id = tText("يرجى اختيار نوع الشكوى.");
+    }
+    if (details.length < 10) {
+      nextErrors.details = tText("التفاصيل يجب أن تكون 10 محارف على الأقل.");
+    }
+    return nextErrors;
+  }
 
   useEffect(() => {
     if (step !== 1 || !idPhotoInputRef.current) return;
@@ -156,6 +224,22 @@ export function NewComplaintPage() {
   }, [authorityScopeId, scopedAuthority.data?.id]);
 
   async function send() {
+    const step1Errors = validateStep1();
+    if (Object.keys(step1Errors).length > 0) {
+      setFieldErrors(step1Errors);
+      setError(tText("يرجى تصحيح بيانات المواطن قبل الإرسال."));
+      setStep(1);
+      return;
+    }
+
+    const step2Errors = validateStep2();
+    if (Object.keys(step2Errors).length > 0) {
+      setFieldErrors(step2Errors);
+      setError(tText("يرجى تصحيح الحقول المحددة قبل الإرسال."));
+      return;
+    }
+
+    setFieldErrors({});
     setBusy(true);
     setError("");
     try {
@@ -232,92 +316,49 @@ export function NewComplaintPage() {
   }
 
   if (complaint && !error && !busy && files.length === 0) {
+    const trackingHref = `/track?code=${encodeURIComponent(complaint.tracking_code)}`;
     return (
-      <div className="panel" role="status">
+      <div className="panel" role="status" style={{ maxWidth: 640, margin: "auto" }}>
         <span className="empty-icon">
           <Check />
         </span>
-        <span className="eyebrow">RECEIPT / محفوظ</span>
+        <span className="eyebrow">
+          <UiText source="إيصال / محفوظ" />
+        </span>
         <h1 style={{ color: "var(--brand-dark)" }}>
           <UiText source="تم استلام شكواك" />
         </h1>
         <p className="muted">
-          <UiText source="احتفظ برمز المتابعة الخاص. لا يمكن استعادته من هذه الصفحة." />
+          <UiText source="احتفظ برمز المتابعة لمتابعة حالة هذه الشكوى." />
         </p>
-        <section className="status info" aria-label={tText("رابط جميع الشكاوى")}>
-          <b>
-            <UiText source="رابط جميع شكاويك" />
-          </b>
-          <p className="muted">
-            <UiText source="يظل هذا الرابط نفسه عند تقديم شكاوى أخرى. لا تشاركه مع أحد لأنه يتيح عرض جميع شكاويك." />
-          </p>
-          {portalUrl ? (
-            <>
-              <a href={portalUrl} dir="ltr" data-testid="citizen-complaints-link">
-                {portalUrl}
-              </a>
-              <div className="row" style={{ marginTop: 8 }}>
-                <Link className="btn secondary" to={portalUrl.replace(window.location.origin, "")}>
-                  <UiText source="عرض جميع الشكاوى" />
-                </Link>
-                <button
-                  className="btn secondary"
-                  type="button"
-                  onClick={() => void navigator.clipboard?.writeText(portalUrl)}
-                >
-                  <Clipboard size={16} /> <UiText source="نسخ الرابط" />
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              {portalError && <p role="alert">{portalError}</p>}
-              <button
-                className="btn secondary"
-                type="button"
-                onClick={() => void issuePortalLink()}
-              >
-                <UiText source="إنشاء رابط الشكاوى" />
-              </button>
-            </>
-          )}
-        </section>
-        <div className="status info code" dir="ltr">
+
+        <div className="status info code" dir="ltr" data-testid="tracking-code">
           {complaint.tracking_code}
         </div>
-        <button
-          className="btn secondary"
-          onClick={() => void navigator.clipboard?.writeText(complaint.tracking_code)}
-        >
-          <Clipboard size={16} />
-          <UiText source="نسخ الرمز" />
-        </button>
-        <div className="status info" dir="ltr" data-testid="tracking-link">
-          {`${window.location.origin}/track?code=${encodeURIComponent(complaint.tracking_code)}`}
+        <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+          <button
+            className="btn secondary"
+            type="button"
+            onClick={() => void navigator.clipboard?.writeText(complaint.tracking_code)}
+          >
+            <Clipboard size={16} />
+            <UiText source="نسخ الرمز" />
+          </button>
+          <Link className="btn" to={trackingHref} target="_blank" rel="noopener noreferrer">
+            <UiText source="فتح المتابعة" />
+          </Link>
         </div>
-        <button
-          className="btn secondary"
-          onClick={() =>
-            void navigator.clipboard?.writeText(
-              `${window.location.origin}/track?code=${encodeURIComponent(complaint.tracking_code)}`,
-            )
-          }
-        >
-          <Clipboard size={16} /> نسخ رابط التتبع
-        </button>
-        <Link className="btn" to="/track">
-          <UiText source="فتح المتابعة" />
-        </Link>
+
         <section
           className="status info"
           aria-label={tText("حفظ الوصول إلى حسابك")}
-          style={{ marginTop: 16 }}
+          style={{ marginTop: 20 }}
         >
           <b>
-            <UiText source="احفظ وصولك لحسابك" />
+            <UiText source="تابع كل شكاويك من مكان واحد" />
           </b>
           <p className="muted">
-            <UiText source="لتقديم شكاوى لاحقًا أو فتح حسابك من جهاز آخر، اربط تيليغرام (الأسهل) أو نزّل مفتاح استعادة احتياطي." />
+            <UiText source="اربط حسابك بتيليغرام ليصلك تحديث فوري وتتمكن من تقديم شكاوى لاحقًا من أي جهاز." />
           </p>
           <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             {telegramLinkUrl ? (
@@ -338,10 +379,71 @@ export function NewComplaintPage() {
                 )}
               </button>
             )}
+          </div>
+          {telegramLinkError && (
+            <p role="alert" style={{ marginTop: 8 }}>
+              {telegramLinkError}
+            </p>
+          )}
+        </section>
+
+        <details style={{ marginTop: 16 }}>
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+            <UiText source="لا أستخدم تيليغرام؟ خيارات حفظ أخرى" />
+          </summary>
+
+          <div className="status info" style={{ marginTop: 12 }}>
+            <b>
+              <UiText source="رابط جميع شكاويك" />
+            </b>
+            <p className="muted">
+              <UiText source="لا تشارك هذا الرابط مع أحد لأنه يتيح عرض جميع شكاويك." />
+            </p>
+            {portalUrl ? (
+              <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                <Link
+                  className="btn secondary"
+                  to={portalUrl.replace(window.location.origin, "")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="citizen-complaints-link"
+                >
+                  <UiText source="عرض جميع الشكاوى" />
+                </Link>
+                <button
+                  className="btn secondary"
+                  type="button"
+                  onClick={() => void navigator.clipboard?.writeText(portalUrl)}
+                >
+                  <Clipboard size={16} /> <UiText source="نسخ الرابط" />
+                </button>
+              </div>
+            ) : (
+              <>
+                {portalError && <p role="alert">{portalError}</p>}
+                <button
+                  className="btn secondary"
+                  type="button"
+                  onClick={() => void issuePortalLink()}
+                >
+                  <UiText source="إنشاء رابط الشكاوى" />
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="status info" style={{ marginTop: 12 }}>
+            <b>
+              <UiText source="مفتاح استعادة احتياطي" />
+            </b>
+            <p className="muted">
+              <UiText source="لتقديم شكاوى لاحقًا من جهاز آخر دون تيليغرام." />
+            </p>
             <button
               type="button"
               className="btn secondary"
               disabled={accessBusy !== null}
+              style={{ marginTop: 8 }}
               onClick={() => void requestRecoveryKey()}
             >
               {accessBusy === "key" ? (
@@ -350,51 +452,48 @@ export function NewComplaintPage() {
                 <UiText source={recoveryKey ? "إصدار مفتاح جديد" : "تنزيل مفتاح استعادة"} />
               )}
             </button>
-          </div>
-          {telegramLinkError && (
-            <p role="alert" style={{ marginTop: 8 }}>
-              {telegramLinkError}
-            </p>
-          )}
-          {recoveryError && (
-            <p role="alert" style={{ marginTop: 8 }}>
-              {recoveryError}
-            </p>
-          )}
-          {recoveryKey && (
-            <div style={{ marginTop: 10 }}>
-              <p className="muted">
-                <UiText source="تم تنزيل المفتاح. احفظه في مكان آمن ولن يُعرض مرة أخرى:" />
+            {recoveryError && (
+              <p role="alert" style={{ marginTop: 8 }}>
+                {recoveryError}
               </p>
-              <div className="status info code" dir="ltr">
-                {recoveryKey}
+            )}
+            {recoveryKey && (
+              <div style={{ marginTop: 10 }}>
+                <p className="muted">
+                  <UiText source="تم تنزيل المفتاح. احفظه في مكان آمن ولن يُعرض مرة أخرى:" />
+                </p>
+                <div className="status info code" dir="ltr">
+                  {recoveryKey}
+                </div>
+                <div className="row" style={{ gap: 8, marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    onClick={() => void navigator.clipboard?.writeText(recoveryKey)}
+                  >
+                    <Clipboard size={16} /> <UiText source="نسخ المفتاح" />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    onClick={() => downloadRecoveryKeyFile(recoveryKey)}
+                  >
+                    <UiText source="تنزيل مرة أخرى" />
+                  </button>
+                </div>
               </div>
-              <div className="row" style={{ gap: 8, marginTop: 8 }}>
-                <button
-                  type="button"
-                  className="btn secondary"
-                  onClick={() => void navigator.clipboard?.writeText(recoveryKey)}
-                >
-                  <Clipboard size={16} /> <UiText source="نسخ المفتاح" />
-                </button>
-                <button
-                  type="button"
-                  className="btn secondary"
-                  onClick={() => downloadRecoveryKeyFile(recoveryKey)}
-                >
-                  <UiText source="تنزيل مرة أخرى" />
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
+            )}
+          </div>
+        </details>
       </div>
     );
   }
 
   return (
     <div className="panel" style={{ maxWidth: 820, margin: "auto" }}>
-      <span className="eyebrow">CITIZEN SERVICE / شکوى جديدة</span>
+      <span className="eyebrow">
+        <UiText source="خدمة المواطن / شكوى جديدة" />
+      </span>
       <h1 style={{ color: "var(--brand-dark)", fontSize: 30 }}>
         <UiText source="قدّم شكوى" />
       </h1>
@@ -426,12 +525,16 @@ export function NewComplaintPage() {
         <form
           key="citizen-identity-step"
           className="form-grid"
+          noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (!idPhoto && !idPhotoUploaded) {
-              setError(tText("صورة الهوية مطلوبة."));
+            const validationErrors = validateStep1();
+            if (Object.keys(validationErrors).length > 0) {
+              setFieldErrors(validationErrors);
+              setError(tText("يرجى تصحيح الحقول المحددة قبل المتابعة."));
               return;
             }
+            setFieldErrors({});
             setError("");
             setStep(2);
           }}
@@ -443,9 +546,19 @@ export function NewComplaintPage() {
               maxLength={50}
               pattern="[^0-9٠-٩]{2,50}"
               className="field"
+              aria-invalid={!!fieldErrors.first_name}
               value={form.first_name}
               onChange={(event) => set("first_name", event.target.value)}
             />
+            {fieldErrors.first_name && (
+              <p
+                className="muted"
+                role="alert"
+                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+              >
+                {fieldErrors.first_name}
+              </p>
+            )}
           </Field>
           <Field label="اسم العائلة">
             <input
@@ -454,9 +567,19 @@ export function NewComplaintPage() {
               maxLength={50}
               pattern="[^0-9٠-٩]{2,50}"
               className="field"
+              aria-invalid={!!fieldErrors.last_name}
               value={form.last_name}
               onChange={(event) => set("last_name", event.target.value)}
             />
+            {fieldErrors.last_name && (
+              <p
+                className="muted"
+                role="alert"
+                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+              >
+                {fieldErrors.last_name}
+              </p>
+            )}
           </Field>
           <Field label="رقم الهاتف">
             <input
@@ -469,9 +592,19 @@ export function NewComplaintPage() {
               title={tText("يجب أن يتكون رقم الهاتف من 10 أرقام")}
               className="field"
               dir="ltr"
+              aria-invalid={!!fieldErrors.phone}
               value={form.phone}
               onChange={(event) => set("phone", event.target.value.replace(/\D/g, ""))}
             />
+            {fieldErrors.phone && (
+              <p
+                className="muted"
+                role="alert"
+                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+              >
+                {fieldErrors.phone}
+              </p>
+            )}
           </Field>
           <Field label="الرقم الوطني">
             <input
@@ -483,9 +616,19 @@ export function NewComplaintPage() {
               title={tText("يجب أن يتكون الرقم الوطني من 11 رقمًا")}
               className="field"
               dir="ltr"
+              aria-invalid={!!fieldErrors.national_id}
               value={form.national_id}
               onChange={(event) => set("national_id", event.target.value.replace(/\D/g, ""))}
             />
+            {fieldErrors.national_id && (
+              <p
+                className="muted"
+                role="alert"
+                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+              >
+                {fieldErrors.national_id}
+              </p>
+            )}
           </Field>
           <Field label="صورة الهوية (مطلوبة)" full>
             <input
@@ -493,14 +636,25 @@ export function NewComplaintPage() {
               type="file"
               accept="image/*"
               className="field"
+              aria-invalid={!!fieldErrors.id_photo}
               onChange={(event) => {
                 const selected = event.target.files?.[0];
-                if (!selected) return; // حتى ما تنمسح إذا فتح نافذة الملفات وكبس Cancel
+                if (!selected) return;
                 setIdPhoto(selected);
                 setIdPhotoUploaded(false);
+                clearFieldError("id_photo");
               }}
               ref={idPhotoInputRef}
             />
+            {fieldErrors.id_photo && (
+              <p
+                className="muted"
+                role="alert"
+                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+              >
+                {fieldErrors.id_photo}
+              </p>
+            )}
             {idPhoto && (
               <div className="row" style={{ marginTop: 8 }}>
                 <span className="muted" dir="auto">
@@ -512,6 +666,7 @@ export function NewComplaintPage() {
                   onClick={() => {
                     setIdPhoto(null);
                     setIdPhotoUploaded(false);
+                    clearFieldError("id_photo");
                   }}
                 >
                   <UiText source="إزالة" />
@@ -532,6 +687,7 @@ export function NewComplaintPage() {
         <form
           key="complaint-details-step"
           className="form-grid"
+          noValidate
           onSubmit={(event) => {
             event.preventDefault();
             void send();
@@ -542,14 +698,25 @@ export function NewComplaintPage() {
               required
               minLength={5}
               className="field"
+              aria-invalid={!!fieldErrors.title}
               value={form.title}
               onChange={(event) => set("title", event.target.value)}
             />
+            {fieldErrors.title && (
+              <p
+                className="muted"
+                role="alert"
+                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+              >
+                {fieldErrors.title}
+              </p>
+            )}
           </Field>
           <Field label="الجهة">
             <select
               className="field"
               required
+              aria-invalid={!!fieldErrors.directorate_id}
               value={form.directorate_id}
               onChange={(event) => {
                 const next = event.target.value;
@@ -567,6 +734,15 @@ export function NewComplaintPage() {
                 </option>
               ))}
             </select>
+            {fieldErrors.directorate_id && (
+              <p
+                className="muted"
+                role="alert"
+                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+              >
+                {fieldErrors.directorate_id}
+              </p>
+            )}
             {directorates.error && (
               <CitizenLoadError
                 message={tText("تعذر تحميل الجهات.")}
@@ -578,6 +754,7 @@ export function NewComplaintPage() {
             <select
               className="field"
               required
+              aria-invalid={!!fieldErrors.complaint_type_id}
               value={form.complaint_type_id}
               disabled={complaintTypes.isLoading || !!complaintTypes.error}
               onChange={(event) => set("complaint_type_id", event.target.value)}
@@ -589,6 +766,15 @@ export function NewComplaintPage() {
                 </option>
               ))}
             </select>
+            {fieldErrors.complaint_type_id && (
+              <p
+                className="muted"
+                role="alert"
+                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+              >
+                {fieldErrors.complaint_type_id}
+              </p>
+            )}
             {complaintTypes.isLoading && <p className="muted">{tText("جارٍ تحميل الأنواع…")}</p>}
             {complaintTypes.error && (
               <CitizenLoadError
@@ -625,16 +811,32 @@ export function NewComplaintPage() {
               minLength={10}
               rows={5}
               className="field"
+              aria-invalid={!!fieldErrors.details}
               value={form.details}
               onChange={(event) => set("details", event.target.value)}
             />
+            <small className="muted" style={{ display: "block", marginTop: 4 }}>
+              {form.details.trim().length} / 10
+            </small>
+            {fieldErrors.details && (
+              <p
+                className="muted"
+                role="alert"
+                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+              >
+                {fieldErrors.details}
+              </p>
+            )}
           </Field>
           <Field label="مرفقات اختيارية" full>
             <input
               type="file"
               multiple
               className="field"
-              onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
+              onChange={(event) => {
+                addFiles(event.target.files);
+                event.target.value = "";
+              }}
             />
           </Field>
           <div className="form-field full">
