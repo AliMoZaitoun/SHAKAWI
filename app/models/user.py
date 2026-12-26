@@ -18,7 +18,7 @@ class Citizen(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True, unique=True)
     _legacy_first_name = Column("first_name", String(50), nullable=False)
     _legacy_last_name = Column("last_name", String(50), nullable=False)
-    _legacy_phone = Column("phone", String(20), unique=True, nullable=False, index=True)
+    _legacy_phone = Column("phone", String(20), nullable=False, index=True)
     first_name = identity_field("first_name", "_legacy_first_name")
     last_name = identity_field("last_name", "_legacy_last_name")
     phone = identity_field("phone", "_legacy_phone")
@@ -26,6 +26,7 @@ class Citizen(Base):
     telegram_id = Column(BigInteger, unique=True, nullable=True, index=True)
     identity_card_url = Column(String(255), nullable=True)
     complaints_portal_id = Column(String(32), nullable=True, unique=True, index=True)
+    telegram_trusted = Column(Boolean, nullable=False, default=False, server_default="0")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     complaints = relationship("Complaint", back_populates="citizen")

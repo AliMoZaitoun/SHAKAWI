@@ -1,0 +1,1115 @@
+./static/js/recovery.js:3:let recoveryToken = null;
+./static/js/recovery.js:5:let hasRecoveryKey = false;
+./static/js/recovery.js:10:const post = (path, body = {}) => api(`/citizens/recovery/${path}`, {
+./static/js/recovery.js:23:    ["new-recovery-key", "owner-key-save-actions"],
+./static/js/recovery.js:24:    ["post-submit-recovery-key", "post-submit-key-save-actions"]
+./static/js/recovery.js:32:  const button = byId("post-submit-issue-recovery-key");
+./static/js/recovery.js:36:    message.textContent = hasRecoveryKey
+./static/js/recovery.js:50:async function issueRecoveryKey(outputId, actionsId) {
+./static/js/recovery.js:53:  const issueButtons = [byId("issue-recovery-key"), byId("post-submit-issue-recovery-key")];
+./static/js/recovery.js:57:    if (hasRecoveryKey && !window.confirm("لديك مفتاح استعادة صالح. إصدار مفتاح جديد سيُبطل المفتاح السابق. هل تريد الاستبدال؟")) return;
+./static/js/recovery.js:62:    hasRecoveryKey = true;
+./static/js/recovery.js:97:  link.download = "shakwa-recovery-key.txt";
+./static/js/recovery.js:106:    const { citizen, has_recovery_key: hasKey } = await api("/citizens/recovery/me");
+./static/js/recovery.js:113:    hasRecoveryKey = Boolean(hasKey);
+./static/js/recovery.js:148:    hasRecoveryKey = false;
+./static/js/recovery.js:158:export function initRecovery() {
+./static/js/recovery.js:166:    await post("key/restore", {token: byId("recovery-key").value.trim()});
+./static/js/recovery.js:167:    byId("recovery-key").value = "";
+./static/js/recovery.js:169:    hasRecoveryKey = false;
+./static/js/recovery.js:174:    const telegramId = Number(byId("recovery-telegram").value);
+./static/js/recovery.js:176:    const result = await post("telegram/start", {telegram_id: telegramId, consent: byId("recovery-consent").checked});
+./static/js/recovery.js:177:    recoveryToken = result.token;
+./static/js/recovery.js:178:    byId("recovery-command").textContent = `/recover ${result.token}`;
+./static/js/recovery.js:179:    byId("recovery-pending").classList.remove("hidden");
+./static/js/recovery.js:181:  byId("finish-recovery").addEventListener("click", run(async () => {
+./static/js/recovery.js:182:    await post("telegram/finish", {token: recoveryToken});
+./static/js/recovery.js:183:    recoveryToken = null;
+./static/js/recovery.js:184:    byId("recovery-command").textContent = "";
+./static/js/recovery.js:185:    byId("recovery-pending").classList.add("hidden");
+./static/js/recovery.js:194:      try { await issueRecoveryKey(outputId, actionsId); }
+./static/js/recovery.js:199:  issueFrom("issue-recovery-key", "new-recovery-key", "owner-key-save-actions");
+./static/js/recovery.js:200:  issueFrom("post-submit-issue-recovery-key", "post-submit-recovery-key", "post-submit-key-save-actions");
+./static/js/recovery.js:201:  byId("copy-owner-recovery-key").addEventListener("click", () => copyKey("new-recovery-key"));
+./static/js/recovery.js:202:  byId("copy-post-submit-recovery-key").addEventListener("click", () => copyKey("post-submit-recovery-key"));
+./static/js/recovery.js:203:  byId("download-owner-recovery-key").addEventListener("click", () => downloadKey("new-recovery-key"));
+./static/js/recovery.js:204:  byId("download-post-submit-recovery-key").addEventListener("click", () => downloadKey("post-submit-recovery-key"));
+./static/js/recovery.js:208:    byId("link-command").textContent = `/link ${result.token}`;
+./static/js/app.js:7:import { initRecovery, refreshCitizenAccess } from "./recovery.js";
+./static/js/app.js:173:      // Make recovery setup available immediately, even if an upload later fails.
+./static/js/app.js:202:    document.getElementById("post-submit-recovery").classList.remove("hidden");
+./static/js/app.js:303:initRecovery();
+./static/js/public.js:12:let requestToken = 0;
+./static/js/public.js:74:  const token = ++requestToken;
+./static/js/public.js:95:    if (token !== requestToken) return;
+./static/js/public.js:104:    if (token !== requestToken) return;
+./static/index.html:121:          <label for="recovery-key">مفتاح الاستعادة الخاص بك</label>
+./static/index.html:122:          <input id="recovery-key" type="password" autocomplete="off" minlength="32" maxlength="100" required class="w-full border rounded p-2" dir="ltr">
+./static/index.html:127:          <label for="recovery-telegram">المعرّف الرقمي لحساب تيليغرام المرتبط (تجده عبر /myid في البوت)</label>
+./static/index.html:128:          <input id="recovery-telegram" inputmode="numeric" pattern="[1-9][0-9]*" required class="w-full border rounded p-2" dir="ltr">
+./static/index.html:129:          <label class="block"><input id="recovery-consent" type="checkbox" required> أوافق على طلب إثبات الملكية عبر حساب تيليغرام المرتبط.</label>
+./static/index.html:132:        <div id="recovery-pending" class="hidden my-3">
+./static/index.html:134:          <code id="recovery-command" class="block p-3 break-all" dir="ltr"></code>
+./static/index.html:135:          <button id="finish-recovery" class="border rounded px-4 py-2" type="button">أكملت الموافقة، استعد الوصول</button>
+./static/index.html:139:          <button id="issue-recovery-key" class="border rounded px-4 py-2" type="button">إصدار مفتاح استعادة خاص</button>
+./static/index.html:140:          <output id="new-recovery-key" class="block break-all select-all" dir="ltr"></output>
+./static/index.html:142:            <button id="copy-owner-recovery-key" class="border rounded px-4 py-2" type="button">نسخ المفتاح</button>
+./static/index.html:143:            <button id="download-owner-recovery-key" class="border rounded px-4 py-2" type="button">تنزيل المفتاح</button>
+./static/index.html:302:      <aside id="post-submit-recovery" class="hidden max-w-3xl mx-auto mb-6 rounded-xl border border-amber-300 bg-amber-50 p-5" aria-live="polite">
+./static/index.html:306:        <button id="post-submit-issue-recovery-key" class="hidden mt-3 border rounded px-4 py-2 font-semibold" type="button">إصدار مفتاح استعادة وحفظه</button>
+./static/index.html:307:        <output id="post-submit-recovery-key" class="hidden mt-3 block break-all rounded border bg-brand-card p-3 font-mono select-all" dir="ltr"></output>
+./static/index.html:309:          <button id="copy-post-submit-recovery-key" class="border rounded px-4 py-2" type="button">نسخ المفتاح</button>
+./static/index.html:310:          <button id="download-post-submit-recovery-key" class="border rounded px-4 py-2" type="button">تنزيل المفتاح</button>
+./run.py:27:    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2)) as client:
+./run.py:47:    if os.environ.get("BOT_TOKEN"):
+./run.py:58:        print("Telegram polling is disabled: BOT_TOKEN is not configured.", flush=True)
+./tests/browser_recovery.py:1:"""End-to-end recovery UI against an isolated synthetic database.
+./tests/browser_recovery.py:3:Run: PYTHONPATH=. python tests/browser_recovery.py
+./tests/browser_recovery.py:22:    output = root / "generated-artifacts" / "recovery-check"
+./tests/browser_recovery.py:24:    with tempfile.TemporaryDirectory(prefix="recovery-browser-") as temp:
+./tests/browser_recovery.py:30:                   BOT_TOKEN="browser-test-only-bot-token", ENABLE_DEMO_ACCOUNTS="0")
+./tests/browser_recovery.py:52:                            if request.method == "POST" and request.url.endswith("/recovery/key") else None)
+./tests/browser_recovery.py:74:                        "http://127.0.0.1:8008/api/v1/citizens/recovery/me")
+./tests/browser_recovery.py:77:                    assert owner_response.json()["has_recovery_key"] is False
+./tests/browser_recovery.py:79:                    expect(page.locator("#post-submit-recovery")).to_be_visible()
+./tests/browser_recovery.py:80:                    expect(page.locator("#post-submit-recovery")).to_contain_text("رمز متابعة الشكوى")
+./tests/browser_recovery.py:81:                    page.locator("#post-submit-issue-recovery-key").click()
+./tests/browser_recovery.py:82:                    expect(page.locator("#post-submit-recovery-key")).not_to_be_empty()
+./tests/browser_recovery.py:83:                    key = page.locator("#post-submit-recovery-key").inner_text()
+./tests/browser_recovery.py:86:                        page.locator("#download-post-submit-recovery-key").click()
+./tests/browser_recovery.py:89:                    page.locator("#post-submit-issue-recovery-key").click()
+./tests/browser_recovery.py:91:                    expect(page.locator("#post-submit-recovery-key")).to_have_text(key)
+./tests/browser_recovery.py:94:                                    mask=[page.locator("#post-submit-recovery-key")])
+./tests/browser_recovery.py:98:                    page.locator("#issue-recovery-key").click()
+./tests/browser_recovery.py:99:                    expect(page.locator("#new-recovery-key")).not_to_be_empty()
+./tests/browser_recovery.py:101:                    expect(page.locator("#post-submit-recovery-key")).to_be_empty()
+./tests/browser_recovery.py:102:                    assert page.locator("#new-recovery-key").inner_text() != key
+./tests/browser_recovery.py:103:                    key = page.locator("#new-recovery-key").inner_text()
+./tests/browser_recovery.py:104:                    assert page.evaluate("([key]) => !location.href.includes(key) && !JSON.stringify(localStorage).includes(key) && !JSON.stringify(sessionStorage).includes(key)", [key])
+./tests/browser_recovery.py:108:                    token = page.locator("#link-command").inner_text().split()[1]
+./tests/browser_recovery.py:110:                        "http://127.0.0.1:8008/api/v1/citizens/recovery/telegram/confirm-link",
+./tests/browser_recovery.py:111:                        data={"token": token, "telegram_id": 98765},
+./tests/browser_recovery.py:112:                        headers={"X-Bot-Token": env["BOT_TOKEN"]}).ok
+./tests/browser_recovery.py:113:                    context.clear_cookies()
+./tests/browser_recovery.py:117:                    page.locator("#recovery-key").fill(key)
+./tests/browser_recovery.py:120:                    expect(page.locator("#new-recovery-key")).to_be_empty()
+./tests/browser_recovery.py:125:                    context.clear_cookies()
+./tests/browser_recovery.py:128:                    page.locator("#recovery-telegram").fill("98765")
+./tests/browser_recovery.py:129:                    page.locator("#recovery-consent").check()
+./tests/browser_recovery.py:131:                    expect(page.locator("#recovery-command")).to_contain_text("/recover ")
+./tests/browser_recovery.py:132:                    token = page.locator("#recovery-command").inner_text().split()[1]
+./tests/browser_recovery.py:134:                        "http://127.0.0.1:8008/api/v1/citizens/recovery/telegram/approve",
+./tests/browser_recovery.py:135:                        data={"token": token, "telegram_id": 98765},
+./tests/browser_recovery.py:136:                        headers={"X-Bot-Token": env["BOT_TOKEN"]}).ok
+./tests/browser_recovery.py:137:                    page.locator("#finish-recovery").click()
+./tests/browser_recovery.py:141:                    page.screenshot(path=str(output / "recovered-mobile.png"), full_page=True)
+./tests/browser_recovery.py:144:                print("Recovery browser checks passed: real submission, visible key save/download, replacement consent, no auto-issuance or web storage, key recovery, Telegram consent and recovery, mobile layout.")
+./tests/test_complaint_filters_exports.py:9:from sqlalchemy.orm import Session
+./tests/test_complaint_filters_exports.py:27:    with Session(engine) as session:
+./tests/test_complaint_filters_exports.py:29:        session.add(d)
+./tests/test_complaint_filters_exports.py:31:        session.add(citizen)
+./tests/test_complaint_filters_exports.py:32:        session.flush()
+./tests/test_complaint_filters_exports.py:38:            session.add(Complaint(tracking_code=code, citizen_id=citizen.id, directorate_id=d.id,
+./tests/test_complaint_filters_exports.py:41:        session.commit()
+./tests/test_complaint_filters_exports.py:42:        yield session
+./tests/test_translation_excel_service.py:7:from sqlalchemy.orm import Session
+./tests/test_translation_excel_service.py:21:    with Session(engine) as session:
+./tests/test_translation_excel_service.py:22:        session.add_all([Language(code="ar", name="العربية", direction="rtl"),
+./tests/test_translation_excel_service.py:24:        session.add(ComplaintType(code="roads", name="طرق", sla_duration_minutes=1440))
+./tests/test_translation_excel_service.py:25:        session.commit()
+./tests/test_translation_excel_service.py:26:        yield session
+./tests/test_file_retention.py:212:        json={"preview_token": preview["preview_token"]},
+./tests/test_file_retention.py:243:        json={"preview_token": preview["preview_token"]},
+./tests/test_file_retention.py:289:        json={"preview_token": preview["preview_token"]},
+./tests/test_authority_settings_service.py:8:from sqlalchemy.orm import Session, sessionmaker
+./tests/test_authority_settings_service.py:25:    with Session(engine) as session:
+./tests/test_authority_settings_service.py:27:        session.add(parent)
+./tests/test_authority_settings_service.py:28:        session.flush()
+./tests/test_authority_settings_service.py:30:        session.add(child)
+./tests/test_authority_settings_service.py:32:        session.add(citizen)
+./tests/test_authority_settings_service.py:33:        session.flush()
+./tests/test_authority_settings_service.py:41:            session.add(c)
+./tests/test_authority_settings_service.py:47:        session.commit()
+./tests/test_authority_settings_service.py:48:        session.info["ids"] = (parent.id, child.id)
+./tests/test_authority_settings_service.py:49:        yield session
+./tests/test_authority_settings_service.py:166:    factory = sessionmaker(bind=engine, expire_on_commit=False)
+./tests/test_authority_settings_service.py:167:    with Session(engine) as session:
+./tests/test_authority_settings_service.py:170:        session.add_all([authority, citizen])
+./tests/test_authority_settings_service.py:171:        session.flush()
+./tests/test_authority_settings_service.py:181:        session.add(complaint)
+./tests/test_authority_settings_service.py:182:        settings = svc.get_settings(session, authority.id)
+./tests/test_authority_settings_service.py:187:        session.commit()
+./tests/test_authority_settings_service.py:192:    async def fake_send(token, recipient, pdf, filename, caption):
+./tests/test_authority_settings_service.py:197:    monkeypatch.setenv("BOT_TOKEN", "test-only-token")
+./tests/test_authority_settings_service.py:203:    with Session(engine) as session:
+./tests/test_authority_settings_service.py:204:        settings = svc.get_settings(session, authority_id)
+./tests/test_public_transparency_qr.py:5:from sqlalchemy.orm import Session
+./tests/test_public_transparency_qr.py:20:    with Session(engine) as db:
+./tests/test_public_transparency_qr.py:71:    with Session(engine) as db:
+./tests/test_public_transparency_qr.py:134:    with Session(engine) as db:
+./tests/test_role_model.py:3:os.environ.setdefault("SESSION_SECRET", "test-only-session-secret-not-for-deployment-000000000000")
+./tests/test_role_model.py:7:from sqlalchemy.orm import Session
+./tests/test_role_model.py:23:        with Session(engine) as db:
+./tests/test_access.py:4:from sqlalchemy.orm import sessionmaker
+./tests/test_access.py:138:    factory = sessionmaker(bind=engine)
+./tests/test_access.py:350:    factory = sessionmaker(bind=engine)
+./tests/test_authority_types_service.py:5:from sqlalchemy.orm import Session
+./tests/test_authority_types_service.py:25:    with Session(engine) as db:
+./tests/browser_flow.py:13:from sqlalchemy.orm import Session
+./tests/browser_flow.py:28:        with Session(engine) as db:
+./tests/browser_flow.py:50:                "APP_ENV=test", "SHAKWA_UI=legacy", "BOT_TOKEN=", sys.executable, "-m", "uvicorn",
+./tests/browser_flow.py:186:                    # A failed request must not claim that the server session ended.
+./tests/test_citizen_portal.py:7:from sqlalchemy.orm import Session
+./tests/test_citizen_portal.py:17:from app.core.security import verify_citizen_portal_token
+./tests/test_citizen_portal.py:28:    with Session(engine) as session:
+./tests/test_citizen_portal.py:29:        yield session
+./tests/test_citizen_portal.py:33:def request(session):
+./tests/test_citizen_portal.py:34:    return SimpleNamespace(session=session, client=SimpleNamespace(host="127.0.0.1"))
+./tests/test_citizen_portal.py:38:    monkeypatch.setenv("SESSION_SECRET", "test-only-secret-for-portal")
+./tests/test_citizen_portal.py:64:    first = issue_complaints_portal_link(owner_request, db)["token"]
+./tests/test_citizen_portal.py:65:    second = issue_complaints_portal_link(owner_request, db)["token"]
+./tests/test_citizen_portal.py:67:    assert verify_citizen_portal_token(first) == owner.complaints_portal_id
+./tests/test_citizen_portal.py:68:    assert verify_citizen_portal_token(first[:-1] + ("0" if first[-1] != "0" else "1")) is None
+./tests/test_citizen_portal.py:71:    assert open_complaints_portal(PortalOpen(token=first), portal_request, db) == {"ok": True}
+./tests/test_upload_categories.py:8:from sqlalchemy.orm import Session
+./tests/test_upload_categories.py:50:    with Session(engine) as session:
+./tests/test_upload_categories.py:52:        session.add(root)
+./tests/test_upload_categories.py:53:        session.flush()
+./tests/test_upload_categories.py:54:        session.add(AuthoritySettings(directorate_id=root.id, upload_limits={
+./tests/test_upload_categories.py:58:        session.add(FilePolicy(id=1, mime_limits={}, retention_enabled=False,
+./tests/test_upload_categories.py:60:        session.commit()
+./tests/test_upload_categories.py:61:        yield session, root.id
+./tests/test_upload_categories.py:65:    session, root_id = db
+./tests/test_upload_categories.py:66:    result = _run_immediate(validate_files([_upload("note.txt", "text/plain", b"hello world")], session, root_id))
+./tests/test_upload_categories.py:74:    )], session, root_id))
+./tests/test_upload_categories.py:79:    session, root_id = db
+./tests/test_upload_categories.py:81:        _run_immediate(validate_files([_upload("program.exe", "application/x-msdownload", b"MZ")], session, root_id))
+./tests/test_upload_categories.py:84:        _run_immediate(validate_files([_upload("wrong.pdf", "text/plain", b"hello")], session, root_id))
+./tests/test_upload_categories.py:89:    session, root_id = db
+./tests/test_upload_categories.py:91:        _run_immediate(validate_files([_upload("note.txt", "text/plain", b"hello")], session, root_id, identity_only=True))
+./tests/test_upload_categories.py:95:    result = _run_immediate(validate_files([_upload("card.png", "image/png", image.getvalue())], session, root_id, identity_only=True))
+./tests/test_directorate_hierarchy.py:106:    parent_session = client.get("/api/v1/auth/me").json()
+./tests/test_directorate_hierarchy.py:107:    assert parent_session["permissions"]["complaints.view"]["directorate_ids"] == sorted(
+./tests/test_directorate_hierarchy.py:122:    client.cookies.clear()
+./tests/test_directorate_hierarchy.py:124:    child_session = client.get("/api/v1/auth/me").json()
+./tests/test_directorate_hierarchy.py:125:    assert child_session["permissions"]["complaints.view"]["directorate_ids"] == sorted(
+./tests/test_directorate_hierarchy.py:228:    client.cookies.clear()
+./tests/test_directorate_hierarchy.py:306:    client.cookies.clear()
+./tests/browser_react.py:34:            BOT_TOKEN="",
+./tests/browser_react.py:105:                    owned = citizen_context.request.get(base + "/api/v1/citizens/recovery/me").json()
+./tests/browser_react.py:106:                    assert not owned["has_recovery_key"], "Keys must never issue automatically"
+./tests/browser_react.py:125:                        base + "/api/v1/citizens/recovery/me"
+./tests/browser_react.py:126:                    ).json()["has_recovery_key"]
+./tests/browser_react.py:302:                    assert page.evaluate("Object.keys(sessionStorage)") == []
+./tests/test_identity_check.py:7:from sqlalchemy.orm import Session
+./tests/test_identity_check.py:79:    with Session(engine) as db:
+./tests/test_authority_access.py:4:from sqlalchemy.orm import Session
+./tests/test_authority_access.py:24:    invalidate_subtree_sessions,
+./tests/test_authority_access.py:37:    with Session(engine) as db:
+./tests/test_authority_access.py:73:    with Session(engine) as db:
+./tests/test_authority_access.py:100:def _request(session):
+./tests/test_authority_access.py:106:        "query_string": b"", "headers": [], "session": session,
+./tests/test_authority_access.py:110:def test_expired_authority_blocks_login_and_clears_existing_session():
+./tests/test_authority_access.py:112:    with Session(engine) as db:
+./tests/test_authority_access.py:131:        session = {"employee_id": employee.id, "password_version": employee.password_version}
+./tests/test_authority_access.py:132:        with pytest.raises(HTTPException) as session_error:
+./tests/test_authority_access.py:133:            current_employee(_request(session), db)
+./tests/test_authority_access.py:134:        assert session_error.value.status_code == 401
+./tests/test_authority_access.py:135:        assert session == {}
+./tests/test_authority_access.py:141:    with Session(engine) as db:
+./tests/test_authority_access.py:165:    with Session(engine) as db:
+./tests/test_authority_access.py:179:        monkeypatch.setattr(directorates_endpoint, "finish_change", lambda session, *args, **kwargs: session.commit())
+./tests/test_authority_access.py:190:def test_invalidate_subtree_sessions_only_changes_affected_employees():
+./tests/test_authority_access.py:192:    with Session(engine) as db:
+./tests/test_authority_access.py:208:        assert invalidate_subtree_sessions(db, root.id) == 2
+./tests/test_foundations.py:8:from sqlalchemy.orm import sessionmaker
+./tests/test_foundations.py:132:    client.cookies.clear()
+./tests/test_foundations.py:153:    from sqlalchemy.orm import Session
+./tests/test_foundations.py:154:    original = Session.commit
+./tests/test_foundations.py:161:    with patch.object(Session, "commit", fail):
+./tests/test_foundations.py:195:    client.cookies.clear()
+./tests/test_foundations.py:284:    class Session:
+./tests/test_foundations.py:297:    monkeypatch.setattr(flow.aiohttp, "ClientSession", Session)
+./tests/test_foundations.py:393:    class Session:
+./tests/test_foundations.py:413:    asyncio.run(flow.send_complaint_detail(message, complaint, "en", session=Session()))
+./tests/test_foundations.py:471:    with sessionmaker(bind=engine)() as db:
+./tests/test_foundations.py:591:    with sessionmaker(bind=legacy)() as db:
+./tests/test_foundations.py:606:    (source / ".env.example").write_text("SESSION_SECRET=")
+./tests/test_app.py:10:from sqlalchemy.orm import sessionmaker
+./tests/test_app.py:16:from app.db.session import get_db
+./tests/test_app.py:25:def recovery_system(system, monkeypatch):
+./tests/test_app.py:28:    monkeypatch.setenv("BOT_TOKEN", "test-only-bot-token")
+./tests/test_app.py:32:def recovery_post(client, path, data=None, bot=False):
+./tests/test_app.py:33:    return client.post("/api/v1/citizens/recovery/" + path, json=data or {},
+./tests/test_app.py:34:                       headers={"X-Bot-Token": "test-only-bot-token"} if bot else {})
+./tests/test_app.py:44:def test_recovery_key_owner_only_rotation_and_single_use(recovery_system):
+./tests/test_app.py:45:    from app.models.recovery import RecoveryKey
+./tests/test_app.py:46:    client, factory = recovery_system
+./tests/test_app.py:47:    assert recovery_post(client, "key").status_code == 403
+./tests/test_app.py:49:    old_key = recovery_post(client, "key").json()["key"]
+./tests/test_app.py:50:    key = recovery_post(client, "key").json()["key"]
+./tests/test_app.py:52:        assert db.get(RecoveryKey, citizen_id).digest not in {key, old_key}
+./tests/test_app.py:53:    client.cookies.clear()
+./tests/test_app.py:54:    assert recovery_post(client, "key/restore", {"token": old_key}).status_code == 400
+./tests/test_app.py:55:    assert recovery_post(client, "key/restore", {"token": "x" * 43}).status_code == 400
+./tests/test_app.py:57:    assert recovery_post(client, "key/restore", {"token": key}).json()["id"] == citizen_id
+./tests/test_app.py:59:    client.cookies.clear()
+./tests/test_app.py:60:    assert recovery_post(client, "key/restore", {"token": key}).status_code == 400
+./tests/test_app.py:61:    assert recovery_post(client, "key").status_code == 403
+./tests/test_app.py:64:def test_telegram_recovery_needs_original_account_and_requesting_browser(recovery_system):
+./tests/test_app.py:65:    client, factory = recovery_system
+./tests/test_app.py:66:    assert recovery_post(client, "telegram/start", {"telegram_id": 123456, "consent": False}).status_code == 400
+./tests/test_app.py:67:    token = recovery_post(client, "telegram/start", {"telegram_id": 123456, "consent": True}).json()["token"]
+./tests/test_app.py:68:    browser_cookies = dict(client.cookies)
+./tests/test_app.py:69:    assert recovery_post(client, "telegram/finish", {"token": token}).status_code == 400
+./tests/test_app.py:70:    assert recovery_post(client, "telegram/approve", {"token": token, "telegram_id": 123456}).status_code == 401
+./tests/test_app.py:71:    assert recovery_post(client, "telegram/approve", {"token": token, "telegram_id": 999}, bot=True).status_code == 400
+./tests/test_app.py:72:    assert recovery_post(client, "telegram/approve", {"token": token, "telegram_id": 123456}, bot=True).status_code == 200
+./tests/test_app.py:73:    client.cookies.clear()
+./tests/test_app.py:74:    assert recovery_post(client, "telegram/finish", {"token": token}).status_code == 400
+./tests/test_app.py:75:    client.cookies.update(browser_cookies)
+./tests/test_app.py:76:    assert recovery_post(client, "telegram/finish", {"token": token}).json()["id"] == 1
+./tests/test_app.py:79:    assert client.get("/api/v1/citizens/recovery/me").status_code == 200
+./tests/test_app.py:80:    assert recovery_post(client, "telegram/finish", {"token": token}).status_code == 400
+./tests/test_app.py:81:    assert recovery_post(client, "telegram/approve", {"token": token, "telegram_id": 123456}, bot=True).status_code == 400
+./tests/test_app.py:84:@pytest.mark.parametrize("purpose", ["recover", "link"])
+./tests/test_app.py:85:def test_ownership_challenge_expiration(recovery_system, purpose):
+./tests/test_app.py:86:    from app.models.recovery import OwnershipChallenge
+./tests/test_app.py:87:    client, factory = recovery_system
+./tests/test_app.py:88:    if purpose == "recover":
+./tests/test_app.py:89:        token = recovery_post(client, "telegram/start", {"telegram_id": 123456, "consent": True}).json()["token"]
+./tests/test_app.py:93:        token = recovery_post(client, "telegram/link").json()["token"]
+./tests/test_app.py:98:    assert recovery_post(client, path, {"token": token, "telegram_id": 123456}, bot=True).status_code == 400
+./tests/test_app.py:99:    assert recovery_post(client, "telegram/finish", {"token": token}).status_code == 400
+./tests/test_app.py:102:def test_web_record_links_and_replaces_telegram_only_with_owner_grant(recovery_system):
+./tests/test_app.py:103:    client, factory = recovery_system
+./tests/test_app.py:105:    key = recovery_post(client, "key").json()["key"]
+./tests/test_app.py:106:    token = recovery_post(client, "telegram/link").json()["token"]
+./tests/test_app.py:107:    proof = {"token": token, "telegram_id": 999}
+./tests/test_app.py:108:    assert recovery_post(client, "telegram/confirm-link", proof).status_code == 401
+./tests/test_app.py:109:    assert recovery_post(client, "telegram/confirm-link", proof, bot=True).json()["telegram_id"] == 999
+./tests/test_app.py:110:    assert recovery_post(client, "telegram/confirm-link", proof, bot=True).status_code == 400
+./tests/test_app.py:111:    client.cookies.clear()
+./tests/test_app.py:112:    assert recovery_post(client, "telegram/link").status_code == 403
+./tests/test_app.py:113:    assert recovery_post(client, "key/restore", {"token": key}).status_code == 200
+./tests/test_app.py:114:    token = recovery_post(client, "telegram/link").json()["token"]
+./tests/test_app.py:115:    assert recovery_post(client, "telegram/confirm-link", {"token": token, "telegram_id": 888}, bot=True).status_code == 200
+./tests/test_app.py:121:def test_link_conflicts_and_outdated_grants_do_not_change_binding(recovery_system):
+./tests/test_app.py:122:    client, factory = recovery_system
+./tests/test_app.py:124:    first = recovery_post(client, "telegram/link").json()["token"]
+./tests/test_app.py:125:    latest = recovery_post(client, "telegram/link").json()["token"]
+./tests/test_app.py:126:    assert recovery_post(client, "telegram/confirm-link", {"token": first, "telegram_id": 777}, bot=True).status_code == 400
+./tests/test_app.py:127:    assert recovery_post(client, "telegram/confirm-link", {"token": latest, "telegram_id": 123456}, bot=True).status_code == 409
+./tests/test_app.py:130:    assert recovery_post(client, "telegram/confirm-link", {"token": latest, "telegram_id": 777}, bot=True).status_code == 200
+./tests/test_app.py:133:def test_unknown_telegram_and_rate_limit(recovery_system):
+./tests/test_app.py:134:    client, _ = recovery_system
+./tests/test_app.py:135:    result = recovery_post(client, "telegram/start", {"telegram_id": 999, "consent": True})
+./tests/test_app.py:137:    token = result.json()["token"]
+./tests/test_app.py:138:    assert recovery_post(client, "telegram/approve", {"token": token, "telegram_id": 999}, bot=True).status_code == 400
+./tests/test_app.py:140:        assert recovery_post(client, "key/restore", {"token": "x" * 43}).status_code == 400
+./tests/test_app.py:141:    assert recovery_post(client, "key/restore", {"token": "x" * 43}).status_code == 429
+./tests/test_app.py:148:        "ownership_nonce": "abc", "ownership_action": "/recover", "ownership_token": "x" * 43}))
+./tests/test_app.py:149:    message = SimpleNamespace(chat=SimpleNamespace(type="private"), text="/recover " + "x" * 43,
+./tests/test_app.py:157:    session = AsyncMock()
+./tests/test_app.py:158:    monkeypatch.setattr(flow.aiohttp, "ClientSession", session)
+./tests/test_app.py:160:    session.assert_not_called()
+./tests/test_app.py:163:    session.assert_not_called()
+./tests/test_app.py:170:def test_replaced_telegram_cannot_use_cached_history_detail_or_pending_submission(recovery_system, monkeypatch):
+./tests/test_app.py:173:    client, factory = recovery_system
+./tests/test_app.py:174:    token = recovery_post(client, "telegram/start", {"telegram_id": 123456, "consent": True}).json()["token"]
+./tests/test_app.py:175:    assert recovery_post(client, "telegram/approve", {"token": token, "telegram_id": 123456}, bot=True).status_code == 200
+./tests/test_app.py:176:    assert recovery_post(client, "telegram/finish", {"token": token}).status_code == 200
+./tests/test_app.py:177:    link = recovery_post(client, "telegram/link").json()["token"]
+./tests/test_app.py:178:    assert recovery_post(client, "telegram/confirm-link", {"token": link, "telegram_id": 777}, bot=True).status_code == 200
+./tests/test_app.py:179:    old = {"X-Bot-Token": "test-only-bot-token", "X-Telegram-Id": "123456"}
+./tests/test_app.py:208:    class Session:
+./tests/test_app.py:223:    monkeypatch.setattr(flow, "API_HEADERS", {"X-Bot-Token": "test-only-bot-token"})
+./tests/test_app.py:224:    monkeypatch.setattr(flow.aiohttp, "ClientSession", Session)
+./tests/test_app.py:248:    factory = sessionmaker(bind=engine)
+./tests/test_app.py:250:    monkeypatch.setattr(main, "SessionLocal", factory)
+./tests/test_app.py:254:    monkeypatch.delenv("BOT_TOKEN", raising=False)
+./tests/test_app.py:320:def test_employee_jwt_bearer_auth_and_cookie_refresh(system):
+./tests/test_app.py:322:    session = login(client, "services")
+./tests/test_app.py:323:    token = session["access_token"]
+./tests/test_app.py:324:    assert session["token_type"] == "bearer"
+./tests/test_app.py:325:    assert session["expires_in"] == 900
+./tests/test_app.py:327:    client.cookies.clear()
+./tests/test_app.py:328:    headers = {"Authorization": f"Bearer {token}"}
+./tests/test_app.py:332:    assert "access_token" not in profile.json()
+./tests/test_app.py:336:        "Authorization": "Bearer not-a-valid-jwt",
+./tests/test_app.py:343:    assert refreshed.json()["token_type"] == "bearer"
+./tests/test_app.py:344:    assert refreshed.json()["access_token"]
+./tests/test_app.py:351:    client.cookies.clear()
+./tests/test_app.py:396:    monkeypatch.setenv("BOT_TOKEN", "test-token-not-real")
+./tests/test_app.py:408:    class Session:
+./tests/test_app.py:419:    monkeypatch.setattr(notifications.aiohttp, "ClientSession", Session)
+./tests/test_app.py:478:    monkeypatch.setenv("BOT_TOKEN", "fake-local-test-token")
+./tests/test_app.py:480:                      headers={"X-Bot-Token": "fake-local-test-token"}).status_code == 200
+./tests/test_app.py:483:def test_fresh_session_cannot_claim_existing_citizen(system):
+./tests/test_app.py:491:    assert "session" not in client.cookies
+./tests/test_app.py:508:def test_browser_ownership_is_session_specific_and_bot_cannot_relink(system, monkeypatch):
+./tests/test_app.py:515:    # Same newly registered session may resume its own unfinished form.
+./tests/test_app.py:517:    client.cookies.clear()
+./tests/test_app.py:521:    monkeypatch.setenv("BOT_TOKEN", "fake-local-test-token")
+./tests/test_app.py:523:                           headers={"X-Bot-Token": "fake-local-test-token"})
+./tests/test_app.py:529:def test_legacy_citizen_cookie_does_not_grant_ownership():
+./tests/test_app.py:532:    assert not owns_citizen(SimpleNamespace(session={"citizen_id": 1}), 1)
+./tests/test_app.py:533:    assert owns_citizen(SimpleNamespace(session={
+./tests/test_app.py:803:    with sessionmaker(bind=engine)() as db:
+./tests/test_app.py:843:    with sessionmaker(bind=engine)() as db:
+./tests/test_app.py:864:def test_password_change_and_other_session_revocation(system):
+./tests/test_app.py:868:    old_client.cookies.update(client.cookies)
+./tests/test_evidence.py:42:    client.cookies.clear()
+./tests/test_evidence.py:48:    monkeypatch.setenv("BOT_TOKEN", "test-only-bot-token")
+./tests/test_evidence.py:50:        "X-Bot-Token": "test-only-bot-token",
+./tests/test_evidence.py:82:        "X-Bot-Token": "test-only-bot-token",
+./tests/test_evidence.py:99:    client.cookies.clear()
+./tests/test_evidence.py:107:    assert client.get("/api/v1/citizens/recovery/me").status_code == 403
+./tests/test_evidence.py:144:    client.cookies.clear()
+./tests/test_evidence.py:213:    monkeypatch.setenv("BOT_TOKEN", "fake-only-test")
+./tests/test_evidence.py:214:    base = {"X-Bot-Token": "fake-only-test"}
+./tests/test_evidence.py:318:def test_bot_full_flow_uses_api_and_recovers_lost_response(evidence_system, monkeypatch):
+./tests/test_evidence.py:323:    monkeypatch.setenv("BOT_TOKEN", "local-test-bot")
+./tests/test_evidence.py:324:    monkeypatch.setattr(evidence, "API_HEADERS", {"X-Bot-Token": "local-test-bot"})
+./tests/test_evidence.py:342:    class Session:
+./tests/test_evidence.py:364:    monkeypatch.setattr(evidence.aiohttp, "ClientSession", Session)
+./bot/i18n/ar.json:7:  "ownership_prompt_recover": "هل بدأت طلب استعادة في الموقع؟ الموافقة ستسمح لذلك المتصفح بالوصول إلى شكاواك. لا توافق على طلب أرسله لك شخص آخر.",
+./bot/i18n/en.json:2:  "identity_unverified": "We couldn't verify your account link. Use /start or recover access from the website.",
+./bot/i18n/en.json:5:  "ownership_private_only": "Recovery and linking are only available in a private chat with the bot.",
+./bot/i18n/en.json:7:  "ownership_prompt_recover": "Did you start a recovery request on the website? Approving lets that browser access your complaints. Don't approve a request someone else sent you.",
+./bot/i18n/en.json:8:  "ownership_prompt_link": "Did you create this link request yourself from your trusted website session? Approving links the citizen record to this account and replaces any previous Telegram account.",
+./bot/upload_policy.py:31:        async with aiohttp.ClientSession(
+./bot/upload_policy.py:33:        ) as session:
+./bot/upload_policy.py:35:            async with session.get(f"{API_BASE_URL}/upload-policy", params=params) as response:
+./bot/main.py:7:from bot.config import BOT_TOKEN
+./bot/main.py:11:    bot = Bot(token=BOT_TOKEN)
+./bot/config.py:4:BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
+./bot/config.py:6:API_HEADERS = {"X-Bot-Token": BOT_TOKEN}
+./bot/handlers/citizen/detail.py:175:    message, complaint, lang, *, session=None, edit=False, allow_evidence_reply=False,
+./bot/handlers/citizen/detail.py:186:    if session is not None:
+./bot/handlers/citizen/detail.py:187:        await send_complaint_evidence_files(message, session, complaint, lang)
+./bot/handlers/citizen/tracking.py:47:            async with aiohttp.ClientSession(headers=headers) as session:
+./bot/handlers/citizen/tracking.py:48:                await send_complaint_detail(message, response.data, lang, session=session)
+./bot/handlers/citizen/tracking.py:102:            async with aiohttp.ClientSession(headers=api.actor_headers(callback, lang)) as session:
+./bot/handlers/citizen/tracking.py:105:                    session=session, edit=True, allow_evidence_reply=True,
+./bot/handlers/citizen/ownership.py:1:"""/myid and website-initiated account linking / recovery."""
+./bot/handlers/citizen/ownership.py:16:_PROMPTS = {"/recover": "ownership_prompt_recover", "/link": "ownership_prompt_link"}
+./bot/handlers/citizen/ownership.py:26:async def _prompt_ownership(message: Message, state: FSMContext, command: str, token: str):
+./bot/handlers/citizen/ownership.py:31:    if command not in _PROMPTS or not 32 <= len(token) <= 100:
+./bot/handlers/citizen/ownership.py:34:    nonce = secrets.token_hex(8)
+./bot/handlers/citizen/ownership.py:35:    await state.update_data(ownership_token=token, ownership_action=command, ownership_nonce=nonce)
+./bot/handlers/citizen/ownership.py:39:@router.message(F.text.startswith("/start link_") | F.text.startswith("/start recover_"))
+./bot/handlers/citizen/ownership.py:42:    prefix, token = payload.split("_", 1)
+./bot/handlers/citizen/ownership.py:43:    await _prompt_ownership(message, state, f"/{prefix}", token)
+./bot/handlers/citizen/ownership.py:46:@router.message(F.text.startswith("/recover ") | F.text.startswith("/link "))
+./bot/handlers/citizen/ownership.py:64:        await state.update_data(ownership_token=None)
+./bot/handlers/citizen/ownership.py:69:    path = "approve" if data.get("ownership_action") == "/recover" else "confirm-link"
+./bot/handlers/citizen/ownership.py:71:        response = await api.confirm_ownership(path, data["ownership_token"], callback.from_user.id)
+./bot/handlers/citizen/ownership.py:83:    await state.update_data(ownership_token=None)
+./bot/handlers/evidence.py:76:    async with aiohttp.ClientSession(
+./bot/handlers/evidence.py:79:    ) as session:
+./bot/handlers/evidence.py:80:        async with session.get(f"{API_BASE_URL}/complaints/{cid}/evidence") as response:
+./bot/handlers/evidence.py:113:        async with aiohttp.ClientSession(
+./bot/handlers/evidence.py:116:        ) as session:
+./bot/handlers/evidence.py:117:            async with session.post(
+./bot/handlers/evidence.py:224:            "key": secrets.token_hex(20),
+./bot/services/api.py:41:    async with aiohttp.ClientSession(headers=headers, timeout=timeout) as session:
+./bot/services/api.py:42:        async with session.request(method, f"{API_BASE_URL}{path}", **kwargs) as response:
+./bot/services/api.py:74:async def confirm_ownership(path, token, telegram_id):
+./bot/services/api.py:76:        "POST", f"/citizens/recovery/telegram/{path}",
+./bot/services/api.py:77:        headers=API_HEADERS, json={"token": token, "telegram_id": telegram_id},
+./bot/services/evidence.py:39:async def _download(session, url):
+./bot/services/evidence.py:41:    async with session.get(url) as response:
+./bot/services/evidence.py:55:async def send_complaint_evidence_files(message, session, complaint, lang):
+./bot/services/evidence.py:66:            content = await _download(session, url)
+./docs/identity-rbac.md:27:  document path and Telegram link. Existing complaint/recovery foreign keys
+./docs/identity-rbac.md:30:  session password version, development-account marker.
+./docs/identity-rbac.md:40:session and matching account data, never just a matching phone or national ID.
+./docs/identity-rbac.md:55:3. National IDs, identity paths, Telegram IDs, complaint ownership and recovery
+./docs/identity-rbac.md:88:  stale session or frontend role data.
+./docs/identity-rbac.md:157:Existing same-origin signed-cookie authentication remains in use. Do not store
+./docs/identity-rbac.md:178:invalidates its existing employee sessions. No hard-delete employee operation is
+./docs/identity-rbac.md:206:documents and tokens are never returned by the administrative serializers or
+./docs/identity-rbac.md:214:PYTHONPATH=. python tests/browser_recovery.py
+./docs/identity-rbac.md:221:flows, recovery and desktop/mobile browser compatibility. Telegram transport
+./docs/react-frontend-ar.md:36:بعد تسجيل الدخول تصدر الواجهة JWT قصير العمر (15 دقيقة) وترسله إلى واجهات
+./docs/react-frontend-ar.md:38:ويُجدّد عبر كوكي الجلسة الموقّع من `SessionMiddleware`؛ لا تخزّن JWT أو بيانات
+./docs/react-frontend-ar.md:86:الجلسات cookies فقط. لا تحفظ كلمة مرور أو رمز متابعة أو مفتاح استعادة
+./docs/react-frontend-ar.md:87:أو بيانات هوية في localStorage أو sessionStorage أو عنوان رابط عام.
+./docs/local-setup-ar.md:21:اضبط SESSION_SECRET لقيمة عشوائية خاصة وثابتة، ويمكنك توليدها على جهازك:
+./docs/local-setup-ar.md:24:python -c "import secrets; print(secrets.token_urlsafe(48))"
+./docs/local-setup-ar.md:38:BOT_TOKEN اختياري لتشغيل البوت، وبدونه الموقع يعمل وحده. إذا شغلت البوت على جهازك أوقف النسخة الأخرى من polling لنفس البوت.
+./docs/local-setup-ar.md:62:لـSwagger: نفّذ POST /api/v1/auth/login، بعدها الطلبات من نفس المتصفح تستخدم جلسة الكوكيز. لا يوجد Bearer token مطلوب لحساب الموظف الحالي. استخدم مسارات admin لإسناد الصلاحيات، ولا تعدّل جدول الموظف القديم لتمنح دوراً.
+./replit.md:17:Staff APIs accept 15-minute JWT Bearer access tokens. React keeps them in memory
+./replit.md:18:and renews through the signed HTTP-only session cookie; never store JWTs in
+./replit.md:19:browser storage. The backend still accepts the session cookie for compatibility.
+./replit.md:54:Existing profile IDs and complaint/recovery/Telegram references are preserved.
+./replit.md:61:when `BOT_TOKEN` is configured. Do not run another poller for the same bot.
+./replit.md:96:- `SESSION_SECRET`: required cookie signing secret.
+./replit.md:100:- `BOT_TOKEN`: newly rotated Telegram BotFather token.
+./replit.md:114:12 characters; it invalidates other sessions and retains the current session.
+./replit.md:127:Sessions are HttpOnly, expire after eight hours, and use secure cookies in the
+./replit.md:150:The existing recovery-key and Telegram approval/linking flows provide explicit
+./replit.md:152:New browser registrations receive a signed, versioned session capability and can
+./replit.md:155:arbitrary Telegram IDs. The bot uses `X-Bot-Token` on its private API requests.
+./replit.md:168:Secret tracking grants a bounded, complaint-specific signed-session capability.
+./replit.md:169:It does not grant citizen identity, recovery access or other complaint history.
+./replit.md:205:secure token and an explicitly consenting test account. Never use real citizens
+./replit.md:218:visually checked at `/`. Real Telegram delivery requires a configured token and
+./replit.md:273:### Saving a citizen recovery key
+./replit.md:276:recovery-key save panel. It explains the difference from the single-complaint
+./replit.md:277:tracking code. Only a trusted citizen session can issue the account-wide key.
+./replit.md:281:submission-tab recovery section remains available for later access.
+./replit.md:283:`PYTHONPATH=. python tests/browser_recovery.py` now checks real form submission,
+./replit.md:285:secret cleanup, single-use recovery, and mobile layout on a temporary database.
+./requirements.txt:15:PyJWT
+./scripts/run-checks.ps1:4:$env:SESSION_SECRET = "local-test-secret-0123456789-abcdefghijklmnop"
+./scripts/run-checks.ps1:26:  & $py -m pytest tests -q --ignore=tests/browser_flow.py --ignore=tests/browser_react.py --ignore=tests/browser_recovery.py 2>&1 | Tee-Object $log -Append
+./scripts/post-merge.sh:21:from app.db.session import engine, SessionLocal
+./scripts/post-merge.sh:25:with SessionLocal() as db:
+./scripts/inspect_storage.py:4:from app.db.session import SessionLocal
+./scripts/inspect_storage.py:31:    with SessionLocal() as db:
+./.agents/agent_assets_metadata.toml:15:storage_version_token = "1793682808354994"
+./.agents/agent_assets_metadata.toml:20:uri = "file://generated-artifacts/exports/shakwa-recovery-key-ui-update.zip"
+./.agents/agent_assets_metadata.toml:29:storage_version_token = "1793685146582793"
+./.agents/agent_assets_metadata.toml:43:storage_version_token = "1793685413708793"
+./.agents/agent_assets_metadata.toml:57:storage_version_token = "1794168499944061"
+./.agents/memory/citizen-recovery.md:2:name: Citizen recovery trust
+./.agents/memory/citizen-recovery.md:3:description: User-approved ownership recovery methods and the legacy-record boundary.
+./.agents/memory/MEMORY.md:7:- [Citizen recovery trust](citizen-recovery.md) — وسيلتا الاستعادة المعتمدتان وحدود السجلات القديمة دون إثبات ملكية.
+./migrations/env.py:3:from app.db.session import engine
+./migrations/env.py:5:from app.models import user, complaint, recovery, access, foundations
+./migrations/legacy_schema.sql:12:CREATE TABLE IF NOT EXISTS citizen_recovery_keys (citizen_id INTEGER PRIMARY KEY REFERENCES citizens(id), digest VARCHAR(64) NOT NULL UNIQUE);
+./migrations/versions/0006_file_policy_retention.py:41:            Column("token_hash", String(length=64), primary_key=True),
+./migrations/versions/0002_foundations.py:3:from sqlalchemy.orm import Session
+./migrations/versions/0002_foundations.py:39:    with Session(bind=connection) as db:
+./frontend/src/layouts/EmployeeShell.tsx:20:import { useSession } from "../shared/api/hooks";
+./frontend/src/layouts/EmployeeShell.tsx:44:  const session = useSession();
+./frontend/src/layouts/EmployeeShell.tsx:70:                <strong>{session.data?.full_name}</strong>
+./frontend/src/layouts/EmployeeShell.tsx:76:                {hasPermission(session.data, "complaints.view") && (
+./frontend/src/layouts/EmployeeShell.tsx:83:                {hasPermission(session.data, "reports.view") && (
+./frontend/src/layouts/EmployeeShell.tsx:91:                {hasPermission(session.data, "directorates.manage") && (
+./frontend/src/layouts/EmployeeShell.tsx:98:                {hasPermission(session.data, "complaint_types.manage") && (
+./frontend/src/layouts/EmployeeShell.tsx:105:                {hasPermission(session.data, "authority.settings.manage") && (
+./frontend/src/layouts/EmployeeShell.tsx:113:                {hasPermission(session.data, "employees.manage") && (
+./frontend/src/layouts/EmployeeShell.tsx:120:                {hasGlobalPermission(session.data, "rbac.manage") && (
+./frontend/src/layouts/EmployeeShell.tsx:134:                {hasGlobalPermission(session.data, "audit.view") && (
+./frontend/src/layouts/Shell.tsx:40:            <NavLink to="/access">{lang === "ar" ? "استعادة الوصول" : "Recover access"}</NavLink>
+./frontend/src/features/citizen/MyComplaintsPage.tsx:40:  const token = new URLSearchParams(location.hash.slice(1)).get("token");
+./frontend/src/features/citizen/MyComplaintsPage.tsx:41:  const [portalReady, setPortalReady] = useState(!token);
+./frontend/src/features/citizen/MyComplaintsPage.tsx:45:    if (!token) {
+./frontend/src/features/citizen/MyComplaintsPage.tsx:52:    api<{ ok: boolean }>("/citizens/portal/open", { method: "POST", body: { token } })
+./frontend/src/features/citizen/MyComplaintsPage.tsx:66:  }, [token, navigate]);
+./frontend/src/features/citizen/MyComplaintsPage.tsx:71:    portalReady && !token && !linkError,
+./frontend/src/features/citizen/MyComplaintsPage.tsx:74:  if (token || (!portalReady && !linkError)) {
+./frontend/src/features/citizen/AccessPage.tsx:15:  const [finishToken, setFinishToken] = useState("");
+./frontend/src/features/citizen/AccessPage.tsx:21:    queryKey: ["recovery-me"],
+./frontend/src/features/citizen/AccessPage.tsx:22:    queryFn: () => api<{ citizen: Citizen; has_recovery_key: boolean }>("/citizens/recovery/me"),
+./frontend/src/features/citizen/AccessPage.tsx:52:              await api("/citizens/recovery/key/restore", {
+./frontend/src/features/citizen/AccessPage.tsx:54:                body: { token: restore },
+./frontend/src/features/citizen/AccessPage.tsx:105:              const result = await api<{ token: string; expires_in: number }>(
+./frontend/src/features/citizen/AccessPage.tsx:106:                "/citizens/recovery/telegram/start",
+./frontend/src/features/citizen/AccessPage.tsx:109:              setPending(`/recover ${result.token}`);
+./frontend/src/features/citizen/AccessPage.tsx:110:              setFinishToken(result.token);
+./frontend/src/features/citizen/AccessPage.tsx:116:        {pending.startsWith("/recover") && (
+./frontend/src/features/citizen/AccessPage.tsx:128:                  await api("/citizens/recovery/telegram/finish", {
+./frontend/src/features/citizen/AccessPage.tsx:130:                    body: { token: finishToken },
+./frontend/src/features/citizen/AccessPage.tsx:157:              {own.data?.has_recovery_key
+./frontend/src/features/citizen/AccessPage.tsx:167:                    own.data?.has_recovery_key &&
+./frontend/src/features/citizen/AccessPage.tsx:171:                  const result = await api<{ key: string }>("/citizens/recovery/key", {
+./frontend/src/features/citizen/AccessPage.tsx:196:                    anchor.download = "shakwa-recovery-key.txt";
+./frontend/src/features/citizen/AccessPage.tsx:218:                  const result = await api<{ token: string }>("/citizens/recovery/telegram/link", {
+./frontend/src/features/citizen/AccessPage.tsx:222:                  setPending(`/link ${result.token}`);
+./frontend/src/features/citizen/NewComplaintPage.tsx:62:  const [recoveryKey, setRecoveryKey] = useState("");
+./frontend/src/features/citizen/NewComplaintPage.tsx:63:  const [recoveryError, setRecoveryError] = useState("");
+./frontend/src/features/citizen/NewComplaintPage.tsx:150:      const result = await api<{ token: string }>("/citizens/portal/link", { method: "POST" });
+./frontend/src/features/citizen/NewComplaintPage.tsx:152:        `${window.location.origin}/complaints/mine#token=${encodeURIComponent(result.token)}`,
+./frontend/src/features/citizen/NewComplaintPage.tsx:159:  function downloadRecoveryKeyFile(key: string) {
+./frontend/src/features/citizen/NewComplaintPage.tsx:164:    link.download = "shakwa-recovery-key.txt";
+./frontend/src/features/citizen/NewComplaintPage.tsx:175:      const result = await api<{ token: string; bot_url?: string | null }>(
+./frontend/src/features/citizen/NewComplaintPage.tsx:176:        "/citizens/recovery/telegram/link",
+./frontend/src/features/citizen/NewComplaintPage.tsx:193:  async function requestRecoveryKey() {
+./frontend/src/features/citizen/NewComplaintPage.tsx:194:    setRecoveryError("");
+./frontend/src/features/citizen/NewComplaintPage.tsx:197:      const result = await api<{ key: string }>("/citizens/recovery/key", { method: "POST" });
+./frontend/src/features/citizen/NewComplaintPage.tsx:198:      setRecoveryKey(result.key);
+./frontend/src/features/citizen/NewComplaintPage.tsx:199:      downloadRecoveryKeyFile(result.key);
+./frontend/src/features/citizen/NewComplaintPage.tsx:201:      setRecoveryError(
+./frontend/src/features/citizen/NewComplaintPage.tsx:447:              onClick={() => void requestRecoveryKey()}
+./frontend/src/features/citizen/NewComplaintPage.tsx:452:                <UiText source={recoveryKey ? "إصدار مفتاح جديد" : "تنزيل مفتاح استعادة"} />
+./frontend/src/features/citizen/NewComplaintPage.tsx:455:            {recoveryError && (
+./frontend/src/features/citizen/NewComplaintPage.tsx:457:                {recoveryError}
+./frontend/src/features/citizen/NewComplaintPage.tsx:460:            {recoveryKey && (
+./frontend/src/features/citizen/NewComplaintPage.tsx:466:                  {recoveryKey}
+./frontend/src/features/citizen/NewComplaintPage.tsx:472:                    onClick={() => void navigator.clipboard?.writeText(recoveryKey)}
+./frontend/src/features/citizen/NewComplaintPage.tsx:479:                    onClick={() => downloadRecoveryKeyFile(recoveryKey)}
+./frontend/src/features/admin/AuthoritySettingsPage.tsx:4:import { useResource, useSession } from "../../shared/api/hooks";
+./frontend/src/features/admin/AuthoritySettingsPage.tsx:58:  const session = useSession();
+./frontend/src/features/admin/AuthoritySettingsPage.tsx:59:  const isSystem = hasGlobalPermission(session.data, "authority.settings.manage");
+./frontend/src/features/admin/AuthoritySettingsPage.tsx:60:  const canBackup = hasGlobalPermission(session.data, "files.manage");
+./frontend/src/features/admin/AuthoritySettingsPage.tsx:291:                    ? "يرسل النظام ملف PDF دوريًا إلى المستلم عند تفعيل التقرير، باستخدام BOT_TOKEN المضبوط على الخادم. يجب أن يكون البوت قادرًا على مراسلة المستخدم أو القناة."
+./frontend/src/features/admin/ComplaintTypesAdmin.tsx:4:import { useResource, useSession } from "../../shared/api/hooks";
+./frontend/src/features/admin/ComplaintTypesAdmin.tsx:75:  const session = useSession();
+./frontend/src/features/admin/ComplaintTypesAdmin.tsx:77:  const typeScope = session.data?.permissions?.["complaint_types.manage"]?.directorate_ids;
+./frontend/src/features/admin/DirectoratesAdmin.tsx:5:import { useResource, useSession } from "../../shared/api/hooks";
+./frontend/src/features/admin/DirectoratesAdmin.tsx:40:  const session = useSession();
+./frontend/src/features/admin/DirectoratesAdmin.tsx:41:  const canManageAvailability = hasGlobalPermission(session.data, "directorates.manage");
+./frontend/src/features/admin/RolesAdmin.tsx:5:import type { SessionEmployee } from "../../shared/api/types";
+./frontend/src/features/admin/RolesAdmin.tsx:8:import { useSession } from "../../shared/api/hooks";
+./frontend/src/features/admin/RolesAdmin.tsx:24:  const session = useSession();
+./frontend/src/features/admin/RolesAdmin.tsx:25:  const allowed = hasGlobalPermission(session.data as SessionEmployee | undefined, "rbac.manage");
+./frontend/src/features/admin/FileSettingsAdmin.tsx:40:  preview_token: string;
+./frontend/src/features/admin/FileSettingsAdmin.tsx:133:      body: { preview_token: preview.preview_token },
+./frontend/src/features/admin/EmployeesAdmin.tsx:16:import { useResource, useSession } from "../../shared/api/hooks";
+./frontend/src/features/admin/EmployeesAdmin.tsx:42:  const session = useSession();
+./frontend/src/features/admin/EmployeesAdmin.tsx:43:  const canAssignRoles = hasGlobalPermission(session.data, "rbac.manage");
+./frontend/src/features/admin/EmployeesAdmin.tsx:44:  const employeeScope = session.data?.permissions?.["employees.manage"]?.directorate_ids;
+./frontend/src/features/employee/EmployeeAccount.tsx:3:import { useSession } from "../../shared/api/hooks";
+./frontend/src/features/employee/EmployeeAccount.tsx:14:  const session = useSession();
+./frontend/src/features/employee/EmployeeAccount.tsx:24:        {session.data && (
+./frontend/src/features/employee/EmployeeAccount.tsx:26:            <div><b>الاسم:</b> {session.data.full_name}</div>
+./frontend/src/features/employee/EmployeeAccount.tsx:27:            <div><b>اسم المستخدم:</b> <span dir="ltr">{session.data.username}</span></div>
+./frontend/src/features/employee/EmployeeAccount.tsx:30:              {session.data.roles?.length
+./frontend/src/features/employee/EmployeeAccount.tsx:31:                ? session.data.roles.map((r) => r.name).join("، ")
+./frontend/src/features/employee/EmployeeAccount.tsx:32:                : session.data.role}
+./frontend/src/features/employee/EmployeeAccount.tsx:36:              {Object.values(session.data.permissions ?? {}).some((x) => x.directorate_ids === null)
+./frontend/src/features/employee/HelpPage.tsx:2:import { useSession } from "../../shared/api/hooks";
+./frontend/src/features/employee/HelpPage.tsx:116:  const session = useSession();
+./frontend/src/features/employee/HelpPage.tsx:118:    if (section.permission) return hasPermission(session.data, section.permission);
+./frontend/src/features/employee/HelpPage.tsx:120:      return section.permissions.some((permission) => hasPermission(session.data, permission));
+./frontend/src/features/employee/StaffGate.tsx:4:import { useSession } from "../../shared/api/hooks";
+./frontend/src/features/employee/StaffGate.tsx:16:  const session = useSession();
+./frontend/src/features/employee/StaffGate.tsx:19:  if (session.isLoading) return <div className="skeleton" />;
+./frontend/src/features/employee/StaffGate.tsx:21:  if (session.error) {
+./frontend/src/features/employee/StaffGate.tsx:22:    if (session.error instanceof ApiError && session.error.status === 401) {
+./frontend/src/features/employee/StaffGate.tsx:36:  const scope = required ? session.data?.permissions?.[required] : null;
+./frontend/src/features/employee/permissions.ts:1:import type { SessionEmployee } from "../../shared/api/types";
+./frontend/src/features/employee/permissions.ts:4:  session: SessionEmployee | undefined,
+./frontend/src/features/employee/permissions.ts:8:  const scope = session?.permissions?.[code];
+./frontend/src/features/employee/permissions.ts:15:export function hasGlobalPermission(session: SessionEmployee | undefined, code: string): boolean {
+./frontend/src/features/employee/permissions.ts:16:  return session?.permissions?.[code]?.directorate_ids === null;
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:7:import { useResource, useSession } from "../../shared/api/hooks";
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:14:  SessionEmployee,
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:36:  const session = useSession();
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:39:      <ComplaintDetail id={id ?? ""} session={session.data} />
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:74:function ComplaintDetail({ id, session }: { id: string; session?: SessionEmployee }) {
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:168:          canSaveDefaults={hasGlobalPermission(session, "branding.manage")}
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:182:        {hasPermission(session, "complaints.notes.create", complaint.directorate_id) && (
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:187:        {hasPermission(session, "complaints.transfer", complaint.directorate_id) && (
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:192:        {(hasPermission(session, "evidence.read", complaint.directorate_id) ||
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:193:          hasPermission(session, "evidence.request", complaint.directorate_id) ||
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:194:          hasPermission(session, "public.review", complaint.directorate_id)) && (
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:342:                busy || !hasPermission(session, "complaints.update", complaint.directorate_id)
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:348:          <NotesPanel complaint={complaint} session={session} />
+./frontend/src/features/employee/EmployeeComplaintDetail.tsx:509:                  busy || !transferTypeId || !hasPermission(session, "complaints.transfer", Number(transferId) || undefined)
+./frontend/src/features/employee/EvidenceDesk.tsx:7:import { useSession } from "../../shared/api/hooks";
+./frontend/src/features/employee/EvidenceDesk.tsx:8:import type { Complaint, EvidenceRequest, SessionEmployee } from "../../shared/api/types";
+./frontend/src/features/employee/EvidenceDesk.tsx:10:type Props = { complaint: Complaint; session?: SessionEmployee };
+./frontend/src/features/employee/EvidenceDesk.tsx:12:function allowed(session: SessionEmployee | undefined, permission: string, directorateId: number) {
+./frontend/src/features/employee/EvidenceDesk.tsx:13:  const scope = session?.permissions?.[permission];
+./frontend/src/features/employee/EvidenceDesk.tsx:19:export function EvidenceDesk({ complaint, session }: Props) {
+./frontend/src/features/employee/EvidenceDesk.tsx:26:  const canRead = allowed(session, "evidence.read", complaint.directorate_id);
+./frontend/src/features/employee/EvidenceDesk.tsx:27:  const canRequest = allowed(session, "evidence.request", complaint.directorate_id);
+./frontend/src/features/employee/EvidenceDesk.tsx:28:  const canRetry = allowed(session, "notifications.retry", complaint.directorate_id);
+./frontend/src/features/employee/EvidenceDesk.tsx:165:  const session = useSession();
+./frontend/src/features/employee/EvidenceDesk.tsx:191:            <EvidenceDesk complaint={complaint.data} session={session.data} />
+./frontend/src/features/employee/EvidenceDesk.tsx:193:          <PublicReview complaint={complaint.data} session={session.data} />
+./frontend/src/features/employee/EvidenceDesk.tsx:200:function PublicReview({ complaint, session }: Props) {
+./frontend/src/features/employee/EvidenceDesk.tsx:204:  const scope = session?.permissions?.["public.review"];
+./frontend/src/features/employee/Statistics.tsx:5:import { useResource, useSession } from "../../shared/api/hooks";
+./frontend/src/features/employee/Statistics.tsx:42:  const session = useSession();
+./frontend/src/features/employee/Statistics.tsx:47:    enabled: hasPermission(session.data, "reports.view"),
+./frontend/src/features/employee/Statistics.tsx:155:          {hasPermission(session.data, "reports.view") && (
+./frontend/src/features/employee/NotesPanel.tsx:4:import type { Complaint, SessionEmployee } from "../../shared/api/types";
+./frontend/src/features/employee/NotesPanel.tsx:8:  session,
+./frontend/src/features/employee/NotesPanel.tsx:11:  session?: SessionEmployee;
+./frontend/src/features/employee/NotesPanel.tsx:16:  const retryScope = session?.permissions?.["notifications.retry"];
+./frontend/src/shared/i18n/LocalizedContent.tsx:64:  "استعادة الوصول": "Recover access",
+./frontend/src/shared/i18n/LocalizedContent.tsx:250:  "أنت في جلسة موثوقة.": "You are in a trusted session.",
+./frontend/src/shared/i18n/LocalizedContent.tsx:252:    "No trusted citizen session is available in this browser.",
+./frontend/src/shared/i18n/LocalizedContent.tsx:253:  "إصدار مفتاح استعادة": "Issue a recovery key",
+./frontend/src/shared/i18n/LocalizedContent.tsx:254:  "إصدار مفتاح استعادة خاص": "Issue a private recovery key",
+./frontend/src/shared/i18n/LocalizedContent.tsx:257:  "بدء الاستعادة": "Start recovery",
+./frontend/src/shared/i18n/LocalizedContent.tsx:258:  "استعادة بالمفتاح": "Recover with key",
+./frontend/src/shared/i18n/LocalizedContent.tsx:259:  "بدء الاستعادة عبر تيليغرام": "Start Telegram recovery",
+./frontend/src/shared/i18n/LocalizedContent.tsx:367:    "Keep your private tracking code. It cannot be recovered from this page.",
+./frontend/src/shared/i18n/LocalizedContent.tsx:371:    "Issuing a recovery key is optional and never automatic. Visit access recovery if needed.",
+./frontend/src/shared/i18n/LocalizedContent.tsx:412:  "مفتاح الاستعادة (استخدام واحد)": "Recovery key (single use)",
+./frontend/src/shared/i18n/LocalizedContent.tsx:417:    "A name or national ID alone does not prove ownership. Never share recovery keys or Telegram tokens.",
+./frontend/src/shared/i18n/LocalizedContent.tsx:421:    "I consent to linking Telegram with this trusted session.",
+./frontend/src/shared/i18n/LocalizedContent.tsx:423:  "طلب عبر تيليغرام": "Recover through Telegram",
+./frontend/src/shared/i18n/LocalizedContent.tsx:425:  "جلسة موثوقة للمواطن": "Trusted citizen session",
+./frontend/src/shared/i18n/LocalizedContent.tsx:427:    "A recovery key exists. Replacing it invalidates the previous key.",
+./frontend/src/shared/i18n/LocalizedContent.tsx:428:  "لا يوجد مفتاح حالي.": "No recovery key exists.",
+./frontend/src/shared/i18n/LocalizedContent.tsx:435:    "There is no trusted citizen session in this browser. Restore access first.",
+./frontend/src/shared/i18n/LocalizedContent.tsx:454:    "Sign in with a secure cookie session. Do not save your password on this device.",
+./frontend/src/shared/i18n/LocalizedContent.tsx:461:    "Could not read the staff session. Public services remain available.",
+./frontend/src/shared/i18n/LocalizedContent.tsx:791:  "تعذر إصدار مفتاح الاستعادة.": "Could not issue recovery key.",
+./frontend/src/shared/i18n/LocalizedContent.tsx:801:  "مفتاح استعادة احتياطي": "Backup recovery key",
+./frontend/src/shared/i18n/LocalizedContent.tsx:805:  "تنزيل مفتاح استعادة": "Download recovery key",
+./frontend/src/shared/api/hooks.ts:3:import type { SessionEmployee, Directorate, Language } from "./types";
+./frontend/src/shared/api/hooks.ts:20:export function useSession() {
+./frontend/src/shared/api/hooks.ts:21:  return useResource<SessionEmployee>("/auth/me");
+./frontend/src/shared/api/client.ts:16:let accessToken: string | null = null;
+./frontend/src/shared/api/client.ts:17:let accessTokenExpiresAt = 0;
+./frontend/src/shared/api/client.ts:22:function rememberAccessToken(value: unknown): unknown {
+./frontend/src/shared/api/client.ts:25:  if (typeof result.access_token !== "string") return value;
+./frontend/src/shared/api/client.ts:27:  accessToken = result.access_token;
+./frontend/src/shared/api/client.ts:29:  accessTokenExpiresAt = Date.now() + expiresIn * 1000;
+./frontend/src/shared/api/client.ts:30:  delete result.access_token;
+./frontend/src/shared/api/client.ts:31:  delete result.token_type;
+./frontend/src/shared/api/client.ts:36:async function refreshAccessToken(): Promise<boolean> {
+./frontend/src/shared/api/client.ts:45:        accessToken = null;
+./frontend/src/shared/api/client.ts:46:        accessTokenExpiresAt = 0;
+./frontend/src/shared/api/client.ts:50:      rememberAccessToken(payload);
+./frontend/src/shared/api/client.ts:51:      return accessToken !== null;
+./frontend/src/shared/api/client.ts:53:      accessToken = null;
+./frontend/src/shared/api/client.ts:54:      accessTokenExpiresAt = 0;
+./frontend/src/shared/api/client.ts:71:  if (accessToken && path !== "/auth/login" && path !== "/auth/refresh") {
+./frontend/src/shared/api/client.ts:72:    headers.set("Authorization", `Bearer ${accessToken}`);
+./frontend/src/shared/api/client.ts:83:  if ((!accessToken || accessTokenExpiresAt <= Date.now() + 30_000) && !(await refreshAccessToken())) {
+./frontend/src/shared/api/client.ts:88:    const rejectedToken = accessToken;
+./frontend/src/shared/api/client.ts:89:    accessToken = null;
+./frontend/src/shared/api/client.ts:90:    accessTokenExpiresAt = 0;
+./frontend/src/shared/api/client.ts:91:    if (!(await refreshAccessToken()) || accessToken === rejectedToken) return response;
+./frontend/src/shared/api/client.ts:108:  if (accessToken && accessTokenExpiresAt <= Date.now() + 30_000
+./frontend/src/shared/api/client.ts:110:    await refreshAccessToken();
+./frontend/src/shared/api/client.ts:113:  if (response.status === 401 && accessToken && !authPathsWithoutRetry.has(path)) {
+./frontend/src/shared/api/client.ts:114:    const rejectedToken = accessToken;
+./frontend/src/shared/api/client.ts:117:    } else if (accessToken === rejectedToken) {
+./frontend/src/shared/api/client.ts:118:      accessToken = null;
+./frontend/src/shared/api/client.ts:119:      accessTokenExpiresAt = 0;
+./frontend/src/shared/api/client.ts:120:      await refreshAccessToken();
+./frontend/src/shared/api/client.ts:122:    if (accessToken && accessToken !== rejectedToken) {
+./frontend/src/shared/api/client.ts:137:  const result = rememberAccessToken(rawResult);
+./frontend/src/shared/api/client.ts:139:    accessToken = null;
+./frontend/src/shared/api/client.ts:140:    accessTokenExpiresAt = 0;
+./frontend/src/shared/api/types.ts:57:export interface SessionEmployee {
+./frontend/src/shared/api/download.ts:3:/** Download a file from the API using the staff session cookie. */
+./app/models/foundations.py:132:    token_hash = Column(String(64), primary_key=True)
+./app/models/recovery.py:6:class RecoveryKey(Base):
+./app/models/recovery.py:7:    __tablename__ = "citizen_recovery_keys"
+./app/core/tokens.py:1:"""Short-lived JWT access tokens for employee API clients."""
+./app/core/tokens.py:7:import jwt
+./app/core/tokens.py:9:ACCESS_TOKEN_TTL_SECONDS = 15 * 60
+./app/core/tokens.py:12:_KEY_LABEL = b"shakwa:employee-access-token:v1"
+./app/core/tokens.py:16:    session_secret = os.environ.get("SESSION_SECRET")
+./app/core/tokens.py:17:    if not session_secret:
+./app/core/tokens.py:18:        raise RuntimeError("SESSION_SECRET must be configured before issuing access tokens")
+./app/core/tokens.py:19:    # Domain separation avoids reusing the session-signing key directly and
+./app/core/tokens.py:21:    return hmac.new(session_secret.encode("utf-8"), _KEY_LABEL, hashlib.sha256).digest()
+./app/core/tokens.py:24:def create_access_token(employee) -> dict:
+./app/core/tokens.py:26:    expires_at = issued_at + timedelta(seconds=ACCESS_TOKEN_TTL_SECONDS)
+./app/core/tokens.py:27:    token = jwt.encode(
+./app/core/tokens.py:40:        "access_token": token,
+./app/core/tokens.py:41:        "token_type": "bearer",
+./app/core/tokens.py:42:        "expires_in": ACCESS_TOKEN_TTL_SECONDS,
+./app/core/tokens.py:46:def decode_access_token(token: str) -> dict:
+./app/core/tokens.py:47:    return jwt.decode(
+./app/core/tokens.py:48:        token,
+./app/core/security.py:11:from jwt import InvalidTokenError
+./app/core/security.py:12:from sqlalchemy.orm import Session
+./app/core/security.py:13:from app.db.session import get_db
+./app/core/security.py:15:from app.core.tokens import decode_access_token
+./app/core/security.py:25:    session_secret = os.environ.get("SESSION_SECRET")
+./app/core/security.py:26:    if not session_secret:
+./app/core/security.py:27:        raise RuntimeError("SESSION_SECRET must be configured before issuing citizen portal links")
+./app/core/security.py:29:        session_secret.encode("utf-8"),
+./app/core/security.py:35:def create_citizen_portal_token(portal_id: str) -> str:
+./app/core/security.py:44:def verify_citizen_portal_token(token: str) -> str | None:
+./app/core/security.py:46:        portal_id, supplied_signature = token.split(".", 1)
+./app/core/security.py:50:        expected = create_citizen_portal_token(portal_id).split(".", 1)[1]
+./app/core/security.py:57:    request.session["citizen_id"] = citizen_id
+./app/core/security.py:58:    request.session["citizen_ownership"] = "registration-v2"
+./app/core/security.py:61:def check_recovery_rate(request: Request):
+./app/core/security.py:64:    key = ("recovery", request.client.host if request.client else "unknown")
+./app/core/security.py:75:    salt = secrets.token_bytes(16)
+./app/core/security.py:92:    token = os.environ.get("BOT_TOKEN", "")
+./app/core/security.py:93:    return bool(token) and hmac.compare_digest(request.headers.get("X-Bot-Token", ""), token)
+./app/core/security.py:101:def require_bot_owner(request: Request, db: Session, citizen_id: int):
+./app/core/security.py:117:    # Only newly registered browser sessions get this capability. A replay of
+./app/core/security.py:119:    # rejects old cookies issued by the previously permissive registration flow.
+./app/core/security.py:121:        request.session.get("citizen_id") == citizen_id
+./app/core/security.py:122:        and request.session.get("citizen_ownership") == "registration-v2"
+./app/core/security.py:126:def current_employee(request: Request, db: Session = Depends(get_db)) -> Employee:
+./app/core/security.py:128:    token_password_version = None
+./app/core/security.py:130:        scheme, separator, token = authorization.partition(" ")
+./app/core/security.py:131:        if scheme.lower() != "bearer" or not separator or not token or " " in token:
+./app/core/security.py:135:            claims = decode_access_token(token)
+./app/core/security.py:137:            token_password_version = claims["pwdv"]
+./app/core/security.py:139:                    or type(token_password_version) is not int:
+./app/core/security.py:141:        except (InvalidTokenError, KeyError, TypeError, ValueError):
+./app/core/security.py:145:        employee_id = request.session.get("employee_id")
+./app/core/security.py:152:            request.session.clear()
+./app/core/security.py:154:    expected_version = (token_password_version if authorization is not None
+./app/core/security.py:155:                        else request.session.get("password_version"))
+./app/core/security.py:158:            request.session.clear()
+./app/core/security.py:164:            request.session.clear()
+./app/core/security.py:170:def employee_if_authenticated(request: Request, db: Session) -> Employee | None:
+./app/core/security.py:172:    if request.headers.get("Authorization") is None and not request.session.get("employee_id"):
+./app/core/security.py:182:def authorize_owner(request: Request, db: Session, complaint):
+./app/core/security.py:187:              complaint.id in request.session.get("tracked_complaints", [])):
+./app/core/security.py:191:def authorize_reader(request: Request, db: Session, complaint):
+./app/main.py:10:from starlette.middleware.sessions import SessionMiddleware
+./app/main.py:12:from app.api.v1.endpoints import analytics, auth, citizens, complaints, public, recovery, evidence, complaint_types, authority_settings
+./app/main.py:28:from app.db.session import SessionLocal, engine
+./app/main.py:34:    with SessionLocal() as db:
+./app/main.py:44:    scheduler = asyncio.create_task(retention_scheduler(SessionLocal))
+./app/main.py:56:secret = os.environ.get("SESSION_SECRET")
+./app/main.py:58:    raise RuntimeError("SESSION_SECRET must be configured in Secrets")
+./app/main.py:66:    SessionMiddleware, secret_key=secret,
+./app/main.py:104:app.include_router(recovery.router, prefix="/api/v1/citizens/recovery", tags=["Ownership recovery"])
+./app/db/upgrade.py:13:    "citizen_recovery_keys", "citizen_ownership_challenges", "directorates",
+./app/db/upgrade.py:30:        from app.models import access, complaint, foundations, recovery, user
+./app/db/upgrade.py:78:    from app.db.session import engine
+./app/db/session.py:2:from sqlalchemy.orm import sessionmaker
+./app/db/session.py:19:SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+./app/db/session.py:22:    db = SessionLocal()
+./app/db/backup.py:143:        from app.db.session import engine
+./app/schemas/file_settings.py:35:    preview_token: str = Field(min_length=32, max_length=100)
+./app/api/v1/endpoints/foundations.py:6:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/foundations.py:7:from app.db.session import get_db
+./app/api/v1/endpoints/foundations.py:31:def download(identifier: int, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/foundations.py:99:                 db: Session = Depends(get_db)):
+./app/api/v1/endpoints/foundations.py:115:                       db: Session = Depends(get_db)):
+./app/api/v1/endpoints/foundations.py:125:            page_size: int = Query(25, ge=1, le=100), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/foundations.py:147:             db: Session = Depends(get_db)):
+./app/api/v1/endpoints/analytics.py:5:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/analytics.py:8:from app.db.session import get_db
+./app/api/v1/endpoints/analytics.py:21:              employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/analytics.py:90:                  employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:4:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/access_admin.py:7:from app.db.session import get_db
+./app/api/v1/endpoints/access_admin.py:89:def permissions(actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:96:def edit_permission(code: str, data: PermissionUpdate, actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:105:def roles(actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:113:def create_role(data: RoleInput, actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:127:def edit_role(role_id: int, data: RoleUpdate, actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:142:def delete_role(role_id: int, actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:153:def assignable_roles(actor=Depends(manage_employees), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:165:              actor=Depends(manage_employees), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:185:def employee_directorates(actor=Depends(manage_employees), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:200:def create_employee(data: EmployeeInput, actor=Depends(manage_employees), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:234:                  actor=Depends(manage_employees), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:251:    # Disable/reactivate never resurrects a previously issued session.
+./app/api/v1/endpoints/access_admin.py:260:                actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:291:                actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/access_admin.py:303:          actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/recovery.py:1:"""Explicit owner-authorized recovery and Telegram binding.
+./app/api/v1/endpoints/recovery.py:3:Public challenge handles are not credentials: browser recovery additionally
+./app/api/v1/endpoints/recovery.py:4:requires a private, session-bound nonce and approval by the original Telegram.
+./app/api/v1/endpoints/recovery.py:12:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/recovery.py:14:from app.core.security import (check_recovery_rate, credential_digest, grant_citizen,
+./app/api/v1/endpoints/recovery.py:16:from app.db.session import get_db
+./app/api/v1/endpoints/recovery.py:17:from app.models.recovery import OwnershipChallenge, RecoveryKey
+./app/api/v1/endpoints/recovery.py:26:    token: str = Field(min_length=32, max_length=100)
+./app/api/v1/endpoints/recovery.py:33:class RecoveryStart(BaseModel):
+./app/api/v1/endpoints/recovery.py:38:def _bot_url(action: str, token: str) -> str | None:
+./app/api/v1/endpoints/recovery.py:41:    return f"https://t.me/{BOT_USERNAME}?start={action}_{token}"
+./app/api/v1/endpoints/recovery.py:45:    citizen_id = request.session.get("citizen_id")
+./app/api/v1/endpoints/recovery.py:56:def live(db, token, purpose):
+./app/api/v1/endpoints/recovery.py:58:        OwnershipChallenge.digest == credential_digest(token),
+./app/api/v1/endpoints/recovery.py:66:    token = secrets.token_urlsafe(32)
+./app/api/v1/endpoints/recovery.py:68:        digest=credential_digest(token), citizen_id=citizen.id, purpose=purpose,
+./app/api/v1/endpoints/recovery.py:79:    return token
+./app/api/v1/endpoints/recovery.py:83:def me(request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/recovery.py:86:            "has_recovery_key": db.get(RecoveryKey, citizen.id) is not None}
+./app/api/v1/endpoints/recovery.py:90:def issue_key(request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/recovery.py:91:    check_recovery_rate(request)
+./app/api/v1/endpoints/recovery.py:93:    token = secrets.token_urlsafe(32)
+./app/api/v1/endpoints/recovery.py:94:    db.merge(RecoveryKey(citizen_id=citizen.id, digest=credential_digest(token)))
+./app/api/v1/endpoints/recovery.py:96:    return {"key": token}
+./app/api/v1/endpoints/recovery.py:100:def restore_key(data: Credential, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/recovery.py:101:    check_recovery_rate(request)
+./app/api/v1/endpoints/recovery.py:102:    row = db.query(RecoveryKey).filter_by(digest=credential_digest(data.token)).first()
+./app/api/v1/endpoints/recovery.py:107:    count = db.query(RecoveryKey).filter_by(citizen_id=row.citizen_id, digest=row.digest).delete(
+./app/api/v1/endpoints/recovery.py:108:        synchronize_session=False)
+./app/api/v1/endpoints/recovery.py:111:        record_event(db, "citizen.recovery_key_redeemed", "citizens", citizen.id,
+./app/api/v1/endpoints/recovery.py:121:def start(data: RecoveryStart, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/recovery.py:122:    check_recovery_rate(request)
+./app/api/v1/endpoints/recovery.py:125:    browser = secrets.token_urlsafe(32)
+./app/api/v1/endpoints/recovery.py:126:    request.session["recovery_browser"] = browser
+./app/api/v1/endpoints/recovery.py:129:    token = challenge(db, citizen, "recover", browser) if citizen else secrets.token_urlsafe(32)
+./app/api/v1/endpoints/recovery.py:130:    return {"token": token, "expires_in": 600, "bot_url": _bot_url("recover", token)}
+./app/api/v1/endpoints/recovery.py:134:def approve(data: TelegramProof, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/recovery.py:135:    check_recovery_rate(request)
+./app/api/v1/endpoints/recovery.py:136:    row = live(db, data.token, "recover").first()
+./app/api/v1/endpoints/recovery.py:148:def finish(data: Credential, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/recovery.py:149:    check_recovery_rate(request)
+./app/api/v1/endpoints/recovery.py:150:    query = live(db, data.token, "recover").filter(
+./app/api/v1/endpoints/recovery.py:152:        OwnershipChallenge.browser_digest == credential_digest(request.session.get("recovery_browser", "")),
+./app/api/v1/endpoints/recovery.py:161:    if query.update({"consumed": True}, synchronize_session=False) != 1:
+./app/api/v1/endpoints/recovery.py:165:    record_event(db, "citizen.telegram_recovery_completed", "citizens", citizen.id,
+./app/api/v1/endpoints/recovery.py:168:    request.session.pop("recovery_browser", None)
+./app/api/v1/endpoints/recovery.py:174:def link(request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/recovery.py:175:    check_recovery_rate(request)
+./app/api/v1/endpoints/recovery.py:177:    token = challenge(db, citizen, "link")
+./app/api/v1/endpoints/recovery.py:178:    return {"token": token, "expires_in": 600, "bot_url": _bot_url("link", token)}
+./app/api/v1/endpoints/recovery.py:183:def confirm_link(data: TelegramProof, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/recovery.py:184:    check_recovery_rate(request)
+./app/api/v1/endpoints/recovery.py:185:    query = live(db, data.token, "link")
+./app/api/v1/endpoints/recovery.py:191:    if query.update({"consumed": True}, synchronize_session=False) != 1:
+./app/api/v1/endpoints/recovery.py:199:        ).update({"telegram_id": data.telegram_id}, synchronize_session=False)
+./app/api/v1/endpoints/print_templates.py:2:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/print_templates.py:4:from app.db.session import get_db
+./app/api/v1/endpoints/print_templates.py:15:def public_print_template(db: Session = Depends(get_db)):
+./app/api/v1/endpoints/print_templates.py:20:def read_print_template(actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/print_templates.py:28:    db: Session = Depends(get_db),
+./app/api/v1/endpoints/localization.py:5:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/localization.py:6:from app.db.session import get_db
+./app/api/v1/endpoints/localization.py:48:def languages(db: Session = Depends(get_db)):
+./app/api/v1/endpoints/localization.py:54:def ui_translations(language: str = "ar", db: Session = Depends(get_db)):
+./app/api/v1/endpoints/localization.py:61:def admin_languages(actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/localization.py:67:def create_language(data: LanguageInput, actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/localization.py:79:def edit_language(code: str, data: LanguageEdit, actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/localization.py:107:                 actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/localization.py:118:                    db: Session = Depends(get_db)):
+./app/api/v1/endpoints/localization.py:142:                       language: str, actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/localization.py:160:def set_preference(data: PreferenceInput, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/localization.py:166:        citizen_id = request.session.get("citizen_id")
+./app/api/v1/endpoints/localization.py:180:def translations_template(language: str = "en", actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/localization.py:192:                              actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/auth.py:6:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/auth.py:9:from app.core.tokens import create_access_token
+./app/api/v1/endpoints/auth.py:10:from app.db.session import get_db
+./app/api/v1/endpoints/auth.py:59:def provision_accounts(db: Session):
+./app/api/v1/endpoints/auth.py:143:def auth_config(db: Session = Depends(get_db)):
+./app/api/v1/endpoints/auth.py:149:def login(data: LoginInput, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/auth.py:164:    request.session.clear()
+./app/api/v1/endpoints/auth.py:165:    request.session["employee_id"] = employee.id
+./app/api/v1/endpoints/auth.py:166:    request.session["password_version"] = employee.password_version
+./app/api/v1/endpoints/auth.py:167:    return {**employee_data(employee), **create_access_token(employee)}
+./app/api/v1/endpoints/auth.py:173:    # A browser reload has a valid HttpOnly session cookie but no in-memory
+./app/api/v1/endpoints/auth.py:174:    # access token, so issue a fresh JWT only for cookie-authenticated requests.
+./app/api/v1/endpoints/auth.py:176:        result.update(create_access_token(employee))
+./app/api/v1/endpoints/auth.py:181:def refresh_access_token(request: Request, employee=Depends(current_employee)):
+./app/api/v1/endpoints/auth.py:182:    # Refresh is deliberately cookie-only; a bearer token cannot refresh itself.
+./app/api/v1/endpoints/auth.py:184:            or request.session.get("employee_id") != employee.id:
+./app/api/v1/endpoints/auth.py:186:    return create_access_token(employee)
+./app/api/v1/endpoints/auth.py:190:def logout(request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/auth.py:197:    request.session.clear()
+./app/api/v1/endpoints/auth.py:203:                    employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/auth.py:213:    request.session["password_version"] = employee.password_version
+./app/api/v1/endpoints/complaints.py:9:from sqlalchemy.orm import Session, selectinload
+./app/api/v1/endpoints/complaints.py:11:from app.core.security import authorize_complaint, current_employee, is_bot, owns_citizen, require_bot, require_bot_owner, check_recovery_rate
+./app/api/v1/endpoints/complaints.py:12:from app.db.session import get_db
+./app/api/v1/endpoints/complaints.py:98:                             employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:129:def create_complaint(data: ComplaintCreate, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:183:                    employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:196:                employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:204:               employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:211:                           db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:230:def archive_complaint(complaint_id: int, employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:235:def unarchive_complaint(complaint_id: int, employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:240:def track(tracking_code: str, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:241:    check_recovery_rate(request)
+./app/api/v1/endpoints/complaints.py:245:    request.session["tracked_complaints"] = (
+./app/api/v1/endpoints/complaints.py:246:        [i for i in request.session.get("tracked_complaints", []) if i != complaint.id] + [complaint.id]
+./app/api/v1/endpoints/complaints.py:252:def by_citizen(citizen_id: int, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:261:def download(attachment_id: int, request: Request, employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:272:def get_complaint(complaint_id: int, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:284:                            db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:311:                        employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:360:                   employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaints.py:378:                     employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/public.py:3:from sqlalchemy.orm import Session, selectinload
+./app/api/v1/endpoints/public.py:5:from app.db.session import get_db
+./app/api/v1/endpoints/public.py:22:                       db: Session = Depends(get_db)):
+./app/api/v1/endpoints/public.py:47:#               db: Session = Depends(get_db)):
+./app/api/v1/endpoints/public.py:75:def public_authority(identifier: str, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/public.py:112:                db: Session = Depends(get_db)):
+./app/api/v1/endpoints/public.py:162:                  db: Session = Depends(get_db)):
+./app/api/v1/endpoints/branding.py:3:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/branding.py:6:from app.db.session import get_db
+./app/api/v1/endpoints/branding.py:51:def public_branding(directorate_id: str | None = None, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/branding.py:60:def public_logo(v: int | None = None, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/branding.py:76:def public_hero_image(v: int | None = None, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/branding.py:91:def read_branding(actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/branding.py:99:    db: Session = Depends(get_db),
+./app/api/v1/endpoints/branding.py:121:    db: Session = Depends(get_db),
+./app/api/v1/endpoints/branding.py:149:def reset_brand_hero_image(actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/branding.py:167:    db: Session = Depends(get_db),
+./app/api/v1/endpoints/branding.py:212:def reset_brand_logo(actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/branding.py:228:def public_authority_logo(directorate_id: int, profile_id: str, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/branding.py:240:def public_authority_hero_image(directorate_id: int, profile_id: str, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/branding.py:290:                                db: Session = Depends(get_db)):
+./app/api/v1/endpoints/branding.py:322:                                      db: Session = Depends(get_db)):
+./app/api/v1/endpoints/branding.py:356:                                db: Session = Depends(get_db)):
+./app/api/v1/endpoints/file_settings.py:2:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/file_settings.py:4:from app.db.session import get_db
+./app/api/v1/endpoints/file_settings.py:26:def public_upload_policy(directorate_id: int | None = Query(default=None, ge=1), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/file_settings.py:36:def settings_data(db: Session):
+./app/api/v1/endpoints/file_settings.py:62:def read_file_settings(actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/file_settings.py:70:    db: Session = Depends(get_db),
+./app/api/v1/endpoints/file_settings.py:87:    db: Session = Depends(get_db),
+./app/api/v1/endpoints/file_settings.py:98:    db.query(RetentionPreview).delete(synchronize_session=False)
+./app/api/v1/endpoints/file_settings.py:108:def preview_retention(actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/file_settings.py:125:    db: Session = Depends(get_db),
+./app/api/v1/endpoints/file_settings.py:129:            db, data.preview_token, actor_user_id=_actor_user_id(actor),
+./app/api/v1/endpoints/file_settings.py:142:def pause_retention(actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/authority_settings.py:5:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/authority_settings.py:8:from app.db.session import engine, get_db
+./app/api/v1/endpoints/authority_settings.py:38:def list_settings(actor=Depends(require_permission(PERMISSION)), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/authority_settings.py:45:def read_settings(directorate_id: int, actor=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/authority_settings.py:54:                  actor=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/authority_settings.py:63:                actor=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/authority_settings.py:69:def simulate_report(directorate_id: int, actor=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/directorates.py:4:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/directorates.py:6:from app.db.session import get_db
+./app/api/v1/endpoints/directorates.py:65:def public_directory(authority_id: str | None = None, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/directorates.py:79:def directory(actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/directorates.py:88:def create(data: DirectorateInput, actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/directorates.py:104:def edit(identifier: int, data: DirectorateInput, actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/directorates.py:133:    from app.services.authority_access import directorate_available, invalidate_subtree_sessions
+./app/api/v1/endpoints/directorates.py:140:        invalidate_subtree_sessions(db, row.id)
+./app/api/v1/endpoints/directorates.py:146:def delete(identifier: int, actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/directorates.py:171:    db: Session,
+./app/api/v1/endpoints/citizens.py:4:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/citizens.py:8:    check_recovery_rate, create_citizen_portal_token, current_employee,
+./app/api/v1/endpoints/citizens.py:10:    verify_citizen_portal_token,
+./app/api/v1/endpoints/citizens.py:12:from app.db.session import get_db
+./app/api/v1/endpoints/citizens.py:23:    token: str = Field(min_length=90, max_length=100)
+./app/api/v1/endpoints/citizens.py:27:def by_telegram(telegram_id: int, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/citizens.py:35:def by_phone(phone: str, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/citizens.py:43:def create(data: CitizenCreate, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/citizens.py:48:    # but only the authenticated staff session proves the account link.
+./app/api/v1/endpoints/citizens.py:112:        request.session["citizen_id"] = citizen.id
+./app/api/v1/endpoints/citizens.py:113:        request.session["citizen_ownership"] = "registration-v2"
+./app/api/v1/endpoints/citizens.py:118:def issue_complaints_portal_link(request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/citizens.py:119:    citizen_id = request.session.get("citizen_id")
+./app/api/v1/endpoints/citizens.py:130:    return {"token": create_citizen_portal_token(citizen.complaints_portal_id)}
+./app/api/v1/endpoints/citizens.py:134:def open_complaints_portal(data: PortalOpen, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/citizens.py:135:    check_recovery_rate(request)
+./app/api/v1/endpoints/citizens.py:136:    portal_id = verify_citizen_portal_token(data.token)
+./app/api/v1/endpoints/citizens.py:142:    request.session["citizen_portal_id"] = portal_id
+./app/api/v1/endpoints/citizens.py:148:                      db: Session = Depends(get_db)):
+./app/api/v1/endpoints/citizens.py:149:    portal_id = request.session.get("citizen_portal_id")
+./app/api/v1/endpoints/citizens.py:152:        request.session.pop("citizen_portal_id", None)
+./app/api/v1/endpoints/citizens.py:194:                         directorate_id: int | None = Query(None, ge=1), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaint_types.py:5:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/complaint_types.py:7:from app.db.session import get_db
+./app/api/v1/endpoints/complaint_types.py:33:                 db: Session = Depends(get_db), directorate_id: int | None = None):
+./app/api/v1/endpoints/complaint_types.py:69:    db: Session = Depends(get_db),
+./app/api/v1/endpoints/complaint_types.py:86:def create_type(data: ComplaintTypeCreate, actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaint_types.py:112:    db: Session = Depends(get_db),
+./app/api/v1/endpoints/complaint_types.py:145:def delete_type(identifier: int, actor=Depends(manage), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaint_types.py:160:def list_policies(actor=Depends(manage_directorates), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/complaint_types.py:173:                  actor=Depends(manage_directorates), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/evidence.py:9:from sqlalchemy.orm import Session
+./app/api/v1/endpoints/evidence.py:13:from app.db.session import get_db
+./app/api/v1/endpoints/evidence.py:45:    ).update({"notification_attempted_at": now}, synchronize_session=False)
+./app/api/v1/endpoints/evidence.py:66:                 db: Session = Depends(get_db)):
+./app/api/v1/endpoints/evidence.py:91:def listing(cid: int, request: Request, db: Session = Depends(get_db)):
+./app/api/v1/endpoints/evidence.py:101:async def retry(cid: int, rid: int, employee=Depends(current_employee), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/evidence.py:114:                 files: list[UploadFile] = File(default=[]), db: Session = Depends(get_db)):
+./app/api/v1/endpoints/evidence.py:154:def download(fid: int, request: Request, db: Session = Depends(get_db)):
+./app/services/retention.py:9:from secrets import token_urlsafe
+./app/services/retention.py:13:from sqlalchemy.orm import Session
+./app/services/retention.py:40:def _candidate_rows(db: Session, policy: FilePolicy, cutoff: datetime):
+./app/services/retention.py:169:def make_preview(db: Session, *, now=None):
+./app/services/retention.py:175:        synchronize_session=False,
+./app/services/retention.py:180:    token = token_urlsafe(32)
+./app/services/retention.py:181:    token_hash = hashlib.sha256(token.encode()).hexdigest()
+./app/services/retention.py:184:        token_hash=token_hash,
+./app/services/retention.py:194:        "preview_token": token,
+./app/services/retention.py:207:def enable_retention(db: Session, token: str, *, actor_user_id=None, now=None):
+./app/services/retention.py:209:    token_hash = hashlib.sha256(token.encode()).hexdigest()
+./app/services/retention.py:210:    preview = db.get(RetentionPreview, token_hash)
+./app/services/retention.py:233:def disable_retention(db: Session, *, actor_user_id=None):
+./app/services/retention.py:240:    db.query(RetentionPreview).delete(synchronize_session=False)
+./app/services/retention.py:267:def _is_still_eligible(db: Session, file: StoredFile, policy: FilePolicy, cutoff: datetime):
+./app/services/retention.py:326:def run_retention(session_factory, *, now=None):
+./app/services/retention.py:330:    with session_factory() as db:
+./app/services/retention.py:370:        with session_factory() as db:
+./app/services/retention.py:400:    with session_factory() as db:
+./app/services/retention.py:428:async def retention_scheduler(session_factory):
+./app/services/retention.py:434:            await asyncio.to_thread(run_retention, session_factory)
+./app/services/retention.py:439:            await asyncio.to_thread(run_scheduled_archives, session_factory)
+./app/services/retention.py:444:            result = await run_scheduled_reports(session_factory)
+./app/services/complaint_service.py:3:from sqlalchemy.orm import Session
+./app/services/complaint_service.py:11:        return f"CMP-{secrets.token_hex(8).upper()}"
+./app/services/complaint_service.py:14:    def create_complaint(db: Session, complaint_in: ComplaintCreate) -> Complaint:
+./app/services/complaint_service.py:73:    def add_attachment(db: Session, attachment_in: AttachmentCreate) -> Attachment:
+./app/services/file_catalog.py:6:from sqlalchemy.orm import Session
+./app/services/file_catalog.py:109:@event.listens_for(Session, "before_flush")
+./app/services/file_catalog.py:121:@event.listens_for(Session, "after_flush_postexec")
+./app/services/file_catalog.py:127:@event.listens_for(Session, "after_rollback")
+./app/services/audit.py:1:"""Transactional audit allowlists: never log bodies, passwords or recovery tokens."""
+./app/services/audit.py:5:from sqlalchemy.orm import Session
+./app/services/audit.py:15:from app.models.recovery import RecoveryKey, OwnershipChallenge
+./app/services/audit.py:38:    RecoveryKey: (),
+./app/services/audit.py:58:@event.listens_for(Session, "before_flush")
+./app/services/audit.py:101:@event.listens_for(Session, "after_flush_postexec")
+./app/services/audit.py:111:        if isinstance(row, (OwnershipChallenge, RecoveryKey)):
+./app/services/print_templates.py:1:from sqlalchemy.orm import Session
+./app/services/print_templates.py:33:def bootstrap_print_template(db: Session) -> PrintTemplateSettings:
+./app/services/print_templates.py:46:def get_print_template(db: Session) -> PrintTemplateSettings:
+./app/services/print_templates.py:50:def print_template_data(db: Session) -> dict:
+./app/services/identity.py:3:from sqlalchemy.orm import Session
+./app/services/identity.py:9:@event.listens_for(Session, "before_flush")
+./app/services/identity.py:10:def sync_identity(session, flush_context, instances):
+./app/services/identity.py:16:    pending = list(session.new) + list(session.dirty)
+./app/services/identity.py:18:        if not isinstance(profile, (Citizen, Employee)) or profile in session.deleted:
+./app/services/identity.py:35:    for account in list(session.new) + list(session.dirty):
+./app/services/identity.py:36:        if not isinstance(account, User) or account in session.deleted:
+./app/services/foundation_middleware.py:25:        from app.db.session import SessionLocal
+./app/services/foundation_middleware.py:27:        from app.db.session import get_db
+./app/services/foundation_middleware.py:30:        db = next(iterator) if iterator else SessionLocal()
+./app/services/foundation_middleware.py:38:                # should not fail just because an old bearer token was sent.
+./app/services/foundation_middleware.py:42:            elif request.session.get("citizen_ownership") and request.session.get("citizen_id"):
+./app/services/foundation_middleware.py:43:                citizen = db.get(Citizen, request.session["citizen_id"])
+./app/services/foundation_middleware.py:66:        context_token = request_context.set(dict(
+./app/services/foundation_middleware.py:69:        language_token = language_context.set(language)
+./app/services/foundation_middleware.py:79:            request_context.reset(context_token)
+./app/services/foundation_middleware.py:80:            language_context.reset(language_token)
+./app/services/identity_check.py:67:def _tokens(text: str) -> list[str]:
+./app/services/identity_check.py:90:    entered_tokens = _tokens(entered)
+./app/services/identity_check.py:91:    if not entered_tokens:
+./app/services/identity_check.py:94:    pool = _tokens(labelled) if labelled else []
+./app/services/identity_check.py:95:    pool_all = [t for t in _tokens(text) if t not in _LABEL_WORDS]
+./app/services/identity_check.py:97:    return all(any(_similar(tok, cand) for cand in candidates) for tok in entered_tokens)
+./app/services/branding.py:10:from sqlalchemy.orm import Session
+./app/services/branding.py:38:def bootstrap_brand_settings(db: Session) -> BrandSettings:
+./app/services/branding.py:52:def get_brand_settings(db: Session) -> BrandSettings:
+./app/services/request_context.py:1:"""Request metadata only; never retain tokens, bodies, IPs or secret URLs."""
+./app/services/authority_settings.py:340:def run_scheduled_archives(session_factory, now=None):
+./app/services/authority_settings.py:342:    with session_factory() as db:
+./app/services/authority_settings.py:346:        with session_factory() as db:
+./app/services/authority_settings.py:383:def _prepare_due_reports(session_factory, now):
+./app/services/authority_settings.py:388:    with session_factory() as db:
+./app/services/authority_settings.py:429:async def _send_telegram_report(token, recipient, pdf, filename, caption):
+./app/services/authority_settings.py:438:        async with aiohttp.ClientSession(timeout=timeout) as session:
+./app/services/authority_settings.py:439:            async with session.post(
+./app/services/authority_settings.py:440:                f"https://api.telegram.org/bot{token}/sendDocument",
+./app/services/authority_settings.py:449:def _record_report_delivery(session_factory, job, status, sent_at=None):
+./app/services/authority_settings.py:452:    with session_factory() as db:
+./app/services/authority_settings.py:462:async def run_scheduled_reports(session_factory, now=None):
+./app/services/authority_settings.py:465:    jobs = await asyncio.to_thread(_prepare_due_reports, session_factory, now)
+./app/services/authority_settings.py:466:    token = os.environ.get("BOT_TOKEN")
+./app/services/authority_settings.py:470:        if token:
+./app/services/authority_settings.py:474:                    token, job["recipient"], job["pdf"], job["filename"], caption,
+./app/services/authority_settings.py:485:            session_factory,
+./app/services/authority_settings.py:495:                logger.warning("Telegram report skipped for authority %s: BOT_TOKEN is not configured", job["directorate_id"])
+./app/services/file_policy.py:3:from sqlalchemy.orm import Session
+./app/services/file_policy.py:22:def bootstrap_file_policy(db: Session) -> FilePolicy:
+./app/services/file_policy.py:47:def get_file_policy(db: Session) -> FilePolicy:
+./app/services/file_policy.py:51:def max_upload_bytes(db: Session, mime_type: str, directorate_id: int | None = None) -> int:
+./app/services/file_policy.py:78:def upload_policy_data(db: Session, directorate_id: int | None = None) -> dict:
+./app/services/translations.py:3:from sqlalchemy.orm import Session, object_session
+./app/services/translations.py:21:    db = object_session(row)
+./app/services/translations.py:42:    # connection during startup can detach a session's uncommitted seed rows.
+./app/services/translations.py:81:@event.listens_for(Session, "after_flush_postexec")
+./app/services/translations.py:98:@event.listens_for(Session, "before_flush")
+./app/services/authority_access.py:1:"""Effective availability and session invalidation for authority trees."""
+./app/services/authority_access.py:92:def invalidate_subtree_sessions(db, directorate_id):
+./app/services/authority_access.py:98:        synchronize_session=False,
+./app/services/access.py:3:from sqlalchemy.orm import object_session
+./app/services/access.py:120:        db.query(RoleTranslation).filter_by(role_id=old_role.id).delete(synchronize_session=False)
+./app/services/access.py:186:    db = object_session(employee)
+./app/services/notifications.py:1:"""Send only committed, citizen-visible notes. Never log Telegram URLs or tokens."""
+./app/services/notifications.py:19:        token = os.environ.get("BOT_TOKEN")
+./app/services/notifications.py:20:        if not token:
+./app/services/notifications.py:24:                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as session:
+./app/services/notifications.py:25:                    async with session.post(
+./app/services/notifications.py:26:                        f"https://api.telegram.org/bot{token}/sendMessage",
+./app/services/evidence.py:24:    from sqlalchemy.orm import object_session
+./app/services/evidence.py:26:    db = object_session(reply)

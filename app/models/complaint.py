@@ -81,6 +81,11 @@ class Complaint(Base):
 
     citizen = relationship("Citizen", back_populates="complaints")
     notes = relationship("ComplaintNote", back_populates="complaint", cascade="all, delete-orphan")
+
+    identity_image_url = Column(String(255), nullable=True)
+    identity_verified_at = Column(DateTime(timezone=True), nullable=True)
+    identity_verified_by = Column(BigInteger, ForeignKey("employees.id"), nullable=True)
+    
     evidence_requests = relationship("EvidenceRequest", cascade="all, delete-orphan", order_by="EvidenceRequest.id")
     public_reports = relationship("PublicComplaintReport", cascade="all, delete-orphan")
     public_reviews = relationship("PublicComplaintReview", cascade="all, delete-orphan")

@@ -205,3 +205,12 @@ def check_login_rate(request: Request):
     if len(attempts) >= 15:
         raise HTTPException(429, "محاولات كثيرة، حاول بعد خمس دقائق")
     attempts.append(now)
+
+def grant_submit(request: Request, citizen_id: int):
+    """Allows filing for this record, never reading its history."""
+    request.session["submit_citizen_id"] = citizen_id
+
+
+def can_submit(request: Request, citizen_id: int) -> bool:
+    return (owns_citizen(request, citizen_id)
+            or request.session.get("submit_citizen_id") == citizen_id)
