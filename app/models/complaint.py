@@ -79,13 +79,14 @@ class Complaint(Base):
     progress = Column(Integer, nullable=False, default=0, server_default="0")
     resolution_report = Column(Text, nullable=False, default="", server_default="")
 
-    citizen = relationship("Citizen", back_populates="complaints")
-    notes = relationship("ComplaintNote", back_populates="complaint", cascade="all, delete-orphan")
-
-    identity_image_url = Column(String(255), nullable=True)
+    # The ID photo sent with this complaint, and who on staff checked it.
+    identity_file_id = Column(Integer, nullable=True)
     identity_verified_at = Column(DateTime(timezone=True), nullable=True)
     identity_verified_by = Column(BigInteger, ForeignKey("employees.id"), nullable=True)
-    
+    filed_by_telegram_id = Column(BigInteger, nullable=True)
+
+    citizen = relationship("Citizen", back_populates="complaints")
+    notes = relationship("ComplaintNote", back_populates="complaint", cascade="all, delete-orphan")
     evidence_requests = relationship("EvidenceRequest", cascade="all, delete-orphan", order_by="EvidenceRequest.id")
     public_reports = relationship("PublicComplaintReport", cascade="all, delete-orphan")
     public_reviews = relationship("PublicComplaintReview", cascade="all, delete-orphan")

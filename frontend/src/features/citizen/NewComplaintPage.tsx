@@ -54,15 +54,6 @@ export function NewComplaintPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [citizenId, setCitizenId] = useState<number | null>(null);
   const [complaint, setComplaint] = useState<Complaint | null>(null);
-  const [portalUrl, setPortalUrl] = useState("");
-  const [portalError, setPortalError] = useState("");
-
-  const [telegramLinkUrl, setTelegramLinkUrl] = useState("");
-  const [telegramLinkError, setTelegramLinkError] = useState("");
-  const [recoveryKey, setRecoveryKey] = useState("");
-  const [recoveryError, setRecoveryError] = useState("");
-  const [accessBusy, setAccessBusy] = useState<"telegram" | "key" | null>(null);
-
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -144,66 +135,15 @@ export function NewComplaintPage() {
     idPhotoInputRef.current.files = dt.files;
   }, [step, idPhoto]);
 
-  async function issuePortalLink() {
-    setPortalError("");
-    try {
-      const result = await api<{ token: string }>("/citizens/portal/link", { method: "POST" });
-      setPortalUrl(
-        `${window.location.origin}/complaints/mine#token=${encodeURIComponent(result.token)}`,
-      );
-    } catch (cause) {
-      setPortalError(cause instanceof Error ? cause.message : tText("تعذر إنشاء رابط الشكاوى."));
-    }
-  }
-
-  function downloadRecoveryKeyFile(key: string) {
-    const blob = new Blob([`${key}\n`], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
+  function downloadTrackingCode(code: string) {
+    const url = URL.createObjectURL(new Blob([`${code}\n`], { type: "text/plain;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "shakwa-recovery-key.txt";
+    link.download = `${code}.txt`;
     document.body.appendChild(link);
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  async function requestTelegramLink() {
-    setTelegramLinkError("");
-    setAccessBusy("telegram");
-    try {
-      const result = await api<{ token: string; bot_url?: string | null }>(
-        "/citizens/recovery/telegram/link",
-        { method: "POST" },
-      );
-      if (result.bot_url) {
-        setTelegramLinkUrl(result.bot_url);
-      } else {
-        setTelegramLinkError(tText("معرّف البوت غير مضبوط على الخادم حاليًا (BOT_USERNAME)."));
-      }
-    } catch (cause) {
-      setTelegramLinkError(
-        cause instanceof Error ? cause.message : tText("تعذر إنشاء رابط تيليغرام."),
-      );
-    } finally {
-      setAccessBusy(null);
-    }
-  }
-
-  async function requestRecoveryKey() {
-    setRecoveryError("");
-    setAccessBusy("key");
-    try {
-      const result = await api<{ key: string }>("/citizens/recovery/key", { method: "POST" });
-      setRecoveryKey(result.key);
-      downloadRecoveryKeyFile(result.key);
-    } catch (cause) {
-      setRecoveryError(
-        cause instanceof Error ? cause.message : tText("تعذر إصدار مفتاح الاستعادة."),
-      );
-    } finally {
-      setAccessBusy(null);
-    }
   }
 
   useEffect(() => {
@@ -286,7 +226,6 @@ export function NewComplaintPage() {
         setCreatedId(result.id);
         setComplaint(result);
       }
-      if (savedCitizen && savedComplaint && !portalUrl) await issuePortalLink();
       for (const file of [...files]) {
         await upload(`/complaints/${savedComplaint}/attachments/`, file);
         setFiles((pending) => pending.filter((item) => item !== file));
@@ -329,7 +268,7 @@ export function NewComplaintPage() {
           <UiText source="تم استلام شكواك" />
         </h1>
         <p className="muted">
-          <UiText source="احتفظ برمز المتابعة لمتابعة حالة هذه الشكوى." />
+          <UiText source="احفظ رمز المتابعة، فبدونه لا يمكنك عرض تفاصيل الشكوى." />
         </p>
 
         <div className="status info code" dir="ltr" data-testid="tracking-code">
@@ -344,147 +283,24 @@ export function NewComplaintPage() {
             <Clipboard size={16} />
             <UiText source="نسخ الرمز" />
           </button>
+          <button
+            className="btn secondary"
+            type="button"
+            onClick={() => downloadTrackingCode(complaint.tracking_code)}
+          >
+            <UiText source="تنزيل الرمز" />
+          </button>
           <Link className="btn" to={trackingHref} target="_blank" rel="noopener noreferrer">
             <UiText source="فتح المتابعة" />
           </Link>
         </div>
 
-        <section
-          className="status info"
-          aria-label={tText("حفظ الوصول إلى حسابك")}
-          style={{ marginTop: 20 }}
-        >
-          <b>
-            <UiText source="تابع كل شكاويك من مكان واحد" />
-          </b>
-          <p className="muted">
-            <UiText source="اربط حسابك بتيليغرام ليصلك تحديث فوري وتتمكن من تقديم شكاوى لاحقًا من أي جهاز." />
-          </p>
-          <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-            {telegramLinkUrl ? (
-              <a className="btn" href={telegramLinkUrl} target="_blank" rel="noreferrer">
-                <UiText source="فتح في تيليغرام للتأكيد" />
-              </a>
-            ) : (
-              <button
-                type="button"
-                className="btn"
-                disabled={accessBusy !== null}
-                onClick={() => void requestTelegramLink()}
-              >
-                {accessBusy === "telegram" ? (
-                  <UiText source="جارٍ التجهيز…" />
-                ) : (
-                  <UiText source="ربط حسابي بتيليغرام" />
-                )}
-              </button>
-            )}
-          </div>
-          {telegramLinkError && (
-            <p role="alert" style={{ marginTop: 8 }}>
-              {telegramLinkError}
-            </p>
-          )}
-        </section>
-
-        <details style={{ marginTop: 16 }}>
-          <summary style={{ cursor: "pointer", fontWeight: 600 }}>
-            <UiText source="لا أستخدم تيليغرام؟ خيارات حفظ أخرى" />
-          </summary>
-
-          <div className="status info" style={{ marginTop: 12 }}>
-            <b>
-              <UiText source="رابط جميع شكاويك" />
-            </b>
-            <p className="muted">
-              <UiText source="لا تشارك هذا الرابط مع أحد لأنه يتيح عرض جميع شكاويك." />
-            </p>
-            {portalUrl ? (
-              <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-                <Link
-                  className="btn secondary"
-                  to={portalUrl.replace(window.location.origin, "")}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid="citizen-complaints-link"
-                >
-                  <UiText source="عرض جميع الشكاوى" />
-                </Link>
-                <button
-                  className="btn secondary"
-                  type="button"
-                  onClick={() => void navigator.clipboard?.writeText(portalUrl)}
-                >
-                  <Clipboard size={16} /> <UiText source="نسخ الرابط" />
-                </button>
-              </div>
-            ) : (
-              <>
-                {portalError && <p role="alert">{portalError}</p>}
-                <button
-                  className="btn secondary"
-                  type="button"
-                  onClick={() => void issuePortalLink()}
-                >
-                  <UiText source="إنشاء رابط الشكاوى" />
-                </button>
-              </>
-            )}
-          </div>
-
-          <div className="status info" style={{ marginTop: 12 }}>
-            <b>
-              <UiText source="مفتاح استعادة احتياطي" />
-            </b>
-            <p className="muted">
-              <UiText source="لتقديم شكاوى لاحقًا من جهاز آخر دون تيليغرام." />
-            </p>
-            <button
-              type="button"
-              className="btn secondary"
-              disabled={accessBusy !== null}
-              style={{ marginTop: 8 }}
-              onClick={() => void requestRecoveryKey()}
-            >
-              {accessBusy === "key" ? (
-                <UiText source="جارٍ الإصدار…" />
-              ) : (
-                <UiText source={recoveryKey ? "إصدار مفتاح جديد" : "تنزيل مفتاح استعادة"} />
-              )}
-            </button>
-            {recoveryError && (
-              <p role="alert" style={{ marginTop: 8 }}>
-                {recoveryError}
-              </p>
-            )}
-            {recoveryKey && (
-              <div style={{ marginTop: 10 }}>
-                <p className="muted">
-                  <UiText source="تم تنزيل المفتاح. احفظه في مكان آمن ولن يُعرض مرة أخرى:" />
-                </p>
-                <div className="status info code" dir="ltr">
-                  {recoveryKey}
-                </div>
-                <div className="row" style={{ gap: 8, marginTop: 8 }}>
-                  <button
-                    type="button"
-                    className="btn secondary"
-                    onClick={() => void navigator.clipboard?.writeText(recoveryKey)}
-                  >
-                    <Clipboard size={16} /> <UiText source="نسخ المفتاح" />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn secondary"
-                    onClick={() => downloadRecoveryKeyFile(recoveryKey)}
-                  >
-                    <UiText source="تنزيل مرة أخرى" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </details>
+        <p className="muted" style={{ marginTop: 20 }}>
+          <UiText source="برقمك الوطني ترى قائمة شكاويك وحالاتها. وبعد أن يتأكد الموظف من هويتك، يفتح لك رقمك الوطني مع هذا الرمز تفاصيل كل شكاويك." />
+        </p>
+        <Link className="btn secondary" to="/access">
+          <UiText source="عرض شكاواي" />
+        </Link>
       </div>
     );
   }
@@ -515,7 +331,10 @@ export function NewComplaintPage() {
       )}
       {createdId && (
         <div className="status info">
-          {tText("تم إنشاء الشكوى")} ({tText("المعرّف")} {createdId}).{" "}
+          {tText("تم إنشاء الشكوى")}.{" "}
+          <b className="code" dir="ltr">
+            {complaint?.tracking_code}
+          </b>{" "}
           {tText(
             "المرفقات المتبقية محفوظة في هذه الصفحة؛ أعد المحاولة لإكمال الرفع دون إنشاء شكوى جديدة.",
           )}

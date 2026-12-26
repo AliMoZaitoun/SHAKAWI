@@ -5,8 +5,8 @@ from sqlalchemy.orm import Session
 from uuid import uuid4
 
 from app.core.security import (
-    check_recovery_rate, create_citizen_portal_token, current_employee,
-    employee_if_authenticated, is_bot, owns_citizen, require_bot, require_bot_owner,
+    can_submit, check_recovery_rate, create_citizen_portal_token, current_employee,
+    employee_if_authenticated, grant_citizen, grant_submit, is_bot, owns_citizen, require_bot, require_bot_owner,
     verify_citizen_portal_token,
 )
 from app.db.session import get_db
@@ -53,48 +53,15 @@ def create(data: CitizenCreate, request: Request, db: Session = Depends(get_db))
         if not all(getattr(staff_user, field) == getattr(data, field)
                    for field in ("first_name", "last_name", "phone")):
             staff_user = None
-    by_id = db.query(Citizen).filter_by(national_id=data.national_id).first()
-    phone_digits = data.phone.lstrip("+")
-    phone_variants = {phone_digits, f"+{phone_digits}"}
-    by_phone = db.query(Citizen).filter(Citizen.phone.in_(phone_variants)).first()
-    if by_phone is None:
-        by_phone = (
-            db.query(Citizen)
-            .join(CitizenPhone, CitizenPhone.citizen_id == Citizen.id)
-            .filter(CitizenPhone.phone.in_(phone_variants))
-            .first()
-        )
-    if by_id is not None and by_phone is not None and by_id.id != by_phone.id:
-        raise HTTPException(409, "رقم الهاتف والرقم الوطني مرتبطان بهويتين مختلفتين.")
-    existing = by_id or by_phone
+    # The national ID is the identity. A phone may be shared within a family.
+    existing = db.query(Citizen).filter_by(national_id=data.national_id).first()
     if existing:
-        if not trusted_bot and not owns_citizen(request, existing.id) and not (
-            staff_user and existing.user_id == staff_user.id
-        ):
-            raise HTTPException(
-                409,
-                "هذا السجل موجود مسبقًا. البيانات الشخصية وحدها لا تثبت ملكيته. "
-                "استخدم جلسة التسجيل الأصلية أو حساب تيليغرام المرتبط به، "
-                "أو افتح «استعادة الوصول» لاستخدام مفتاح الاستعادة. "
-                "إن لم تملك وسيلة إثبات، راجع الجهة المختصة.",
-            )
-        # A national ID cannot be claimed under a different name, and a phone
-        # cannot be reassigned to another national identity.
-        normalized_name = lambda value: " ".join((value or "").casefold().split())
-        if (existing.national_id != data.national_id
-                or normalized_name(existing.first_name) != normalized_name(data.first_name)
-                or normalized_name(existing.last_name) != normalized_name(data.last_name)):
-            raise HTTPException(409, "البيانات لا تطابق السجل الحالي، يرجى مراجعتها")
-        if trusted_bot and data.telegram_id:
-            if existing.telegram_id != data.telegram_id:
-                raise HTTPException(409, "يلزم التحقق من ملكية السجل قبل ربط حساب تيليغرام جديد")
         citizen = existing
-        if phone_digits != existing.phone.lstrip("+"):
-            phone_owner = db.query(CitizenPhone).filter(CitizenPhone.phone.in_(phone_variants)).first()
-            if phone_owner is not None and phone_owner.citizen_id != existing.id:
-                raise HTTPException(409, "رقم الهاتف مستخدم لهوية مواطن أخرى.")
-            if phone_owner is None:
-                db.add(CitizenPhone(citizen_id=existing.id, phone=data.phone))
+        if trusted_bot and data.telegram_id and existing.telegram_id != data.telegram_id:
+            if existing.telegram_id is not None:
+                raise HTTPException(409, "هذا السجل مرتبط بحساب تيليغرام آخر")
+            existing.telegram_id = data.telegram_id
+            existing.telegram_trusted = False
     else:
         citizen = Citizen(**data.model_dump(exclude_none=True, exclude={"identity_card_url"}))
         if staff_user:
@@ -108,10 +75,48 @@ def create(data: CitizenCreate, request: Request, db: Session = Depends(get_db))
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "يوجد سجل بهذه البيانات")
-    if not trusted_bot:
-        request.session["citizen_id"] = citizen.id
-        request.session["citizen_ownership"] = "registration-v2"
-    return citizen
+    if trusted_bot:
+        return citizen
+    grant_submit(request, citizen.id)
+    if owns_citizen(request, citizen.id):
+        return citizen
+    # Never echo what the record holds to someone who only knows the national ID.
+    response = CitizenResponse.model_validate(citizen)
+    hidden = {"first_name": data.first_name, "last_name": data.last_name, "phone": data.phone,
+              "telegram_id": None, "identity_card_url": None}
+    return response.model_copy(update={k: v for k, v in hidden.items()
+                                       if k in CitizenResponse.model_fields})
+
+
+class NationalId(BaseModel):
+    national_id: str = Field(min_length=1, max_length=20)
+
+
+class Unlock(NationalId):
+    tracking_code: str = Field(min_length=1, max_length=30)
+
+
+@router.post("/lookup")
+def lookup(data: NationalId, request: Request, db: Session = Depends(get_db)):
+    """National ID only: titles and statuses, no details and no tracking codes."""
+    check_recovery_rate(request)
+    citizen = db.query(Citizen).filter_by(national_id=data.national_id).first()
+    rows = (db.query(Complaint).filter_by(citizen_id=citizen.id)
+            .order_by(Complaint.id.desc()).all()) if citizen else []
+    return [{"title": row.title, "status": row.status, "created_at": row.created_at} for row in rows]
+
+
+@router.post("/unlock", response_model=CitizenResponse)
+def unlock(data: Unlock, request: Request, db: Session = Depends(get_db)):
+    """National ID plus the code of a verified complaint opens the whole record."""
+    check_recovery_rate(request)
+    complaint = db.query(Complaint).filter_by(
+        tracking_code=data.tracking_code.strip().upper()).first()
+    if (not complaint or complaint.identity_verified_at is None
+            or complaint.citizen.national_id != data.national_id):
+        raise HTTPException(404, "البيانات غير صحيحة، أو لم يتم تأكيد هوية هذه الشكوى بعد")
+    grant_citizen(request, complaint.citizen_id)
+    return complaint.citizen
 
 
 @router.post("/portal/link")
@@ -194,7 +199,7 @@ async def identity_image(citizen_id: int, request: Request, file: UploadFile = F
                          directorate_id: int | None = Query(None, ge=1), db: Session = Depends(get_db)):
     if is_bot(request):
         require_bot_owner(request, db, citizen_id)
-    if not is_bot(request) and not owns_citizen(request, citizen_id):
+    if not is_bot(request) and not can_submit(request, citizen_id):
         raise HTTPException(403, "لا تملك صلاحية تعديل هوية هذا المواطن")
     citizen = db.get(Citizen, citizen_id)
     if not citizen:
@@ -230,6 +235,9 @@ async def identity_image(citizen_id: int, request: Request, file: UploadFile = F
         raise
     from app.models.foundations import CitizenFile
     link = db.query(CitizenFile).filter_by(citizen_id=citizen_id, purpose="identity", is_current=True).first()
+    if not is_bot(request):
+        # Picked up by the complaint filed next in this browser.
+        request.session["identity_file"] = [citizen_id, link.file_id]
     return {"message": "تم حفظ صورة الهوية", "file_path": citizen.identity_card_url,
             "file_id": link.file_id, "file_url": f"/api/v1/files/{link.file_id}/download",
             "verification": {"status": check.status, "reasons": check.message}}

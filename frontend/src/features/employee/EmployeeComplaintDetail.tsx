@@ -16,6 +16,7 @@ import type {
 import { useI18n } from "../../shared/i18n/I18n";
 import { Modal } from "../../shared/ui/Modal";
 import { NotesPanel } from "./NotesPanel";
+import { CitizenPanel } from "./CitizenPanel";
 import { EmployeeLoadError } from "./EmployeeLoadError";
 import { StaffGate } from "./StaffGate";
 import { STATUS_COLORS } from "./ComplaintFilters";
@@ -132,7 +133,12 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
     setForm((f) => ({
       ...f,
       progress: next,
-      status: next === 100 ? "RESOLVED" : (f.status ?? complaint!.status) === "RESOLVED" ? "IN_PROGRESS" : f.status,
+      status:
+        next === 100
+          ? "RESOLVED"
+          : (f.status ?? complaint!.status) === "RESOLVED"
+            ? "IN_PROGRESS"
+            : f.status,
     }));
   }
 
@@ -218,7 +224,8 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
           <div className="row">
             <span className="badge">{complaint.category}</span>
             <span className="badge">
-              {PRIORITIES.find(([value]) => value === complaint.priority)?.[1] ?? complaint.priority}
+              {PRIORITIES.find(([value]) => value === complaint.priority)?.[1] ??
+                complaint.priority}
             </span>
             <span className="badge">{complaint.is_public ? "عامة" : "خاصة"}</span>
             {archived && <span className="badge">مؤرشفة</span>}
@@ -346,9 +353,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
             </button>
           </form>
           <NotesPanel complaint={complaint} session={session} />
-          <h3>
-            سجل التغييرات
-          </h3>
+          <h3>سجل التغييرات</h3>
           {history.isLoading ? (
             <div className="skeleton" />
           ) : history.error ? (
@@ -363,9 +368,12 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
           )}
         </section>
         <section className="panel">
-          <h2>
-            مرفقات الشكوى
-          </h2>
+          <CitizenPanel
+            key={complaint.id}
+            complaint={complaint}
+            canVerify={hasPermission(session, "complaints.update", complaint.directorate_id)}
+          />
+          <h2>مرفقات الشكوى</h2>
           {complaint.attachments?.map((file) =>
             file.is_available === false || !file.file_url ? (
               <span className="badge" key={file.id}>
@@ -392,8 +400,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
             onSubmit={(event) => {
               event.preventDefault();
               void mutate(
-                () =>
-                  api(`/complaints/${id}/notes`, { method: "POST", body: { note, audience } }),
+                () => api(`/complaints/${id}/notes`, { method: "POST", body: { note, audience } }),
                 () => {
                   setNote("");
                   setDialog(null);
@@ -488,11 +495,13 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
               >
                 <option value="">اختر نوع الشكوى</option>
                 {transferTypes.data?.map((type) => (
-                  <option key={type.id} value={type.id}>{type.name}</option>
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
                 ))}
               </select>
             </label>
-<label className="field-label">
+            <label className="field-label">
               سبب النقل
               <textarea
                 required
@@ -506,7 +515,9 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
               <button
                 className="btn"
                 disabled={
-                  busy || !transferTypeId || !hasPermission(session, "complaints.transfer", Number(transferId) || undefined)
+                  busy ||
+                  !transferTypeId ||
+                  !hasPermission(session, "complaints.transfer", Number(transferId) || undefined)
                 }
               >
                 نقل

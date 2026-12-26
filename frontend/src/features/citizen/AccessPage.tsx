@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "../../shared/api/client";
 import type { Citizen } from "../../shared/api/types";
@@ -6,21 +7,36 @@ import { useI18n } from "../../shared/i18n/I18n";
 import { FormField as Field } from "../../shared/ui/FormField";
 import { CitizenLoadError } from "./shared";
 
+type Row = { title: string; status: string; created_at: string; tracking_code?: string };
+
+const STATUS_LABELS: Record<string, string> = {
+  PENDING: "قيد الانتظار",
+  IN_PROGRESS: "قيد المعالجة",
+  RESOLVED: "تمت المعالجة",
+  REJECTED: "مرفوضة",
+};
+
 export function AccessPage() {
-  const { tText } = useI18n();
-  const [restore, setRestore] = useState("");
-  const [telegram, setTelegram] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [pending, setPending] = useState("");
-  const [finishToken, setFinishToken] = useState("");
-  const [key, setKey] = useState("");
-  const [linkConsent, setLinkConsent] = useState(false);
+  const { lang, tText } = useI18n();
+  const [nationalId, setNationalId] = useState("");
+  const [code, setCode] = useState("");
+  const [basicRows, setBasicRows] = useState<Row[] | null>(null);
+  const [recovery, setRecovery] = useState<{ token: string; bot_url?: string | null } | null>(null);
+  const [linkUrl, setLinkUrl] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Succeeds only when this browser already has full access to a record.
   const own = useQuery({
     queryKey: ["recovery-me"],
-    queryFn: () => api<{ citizen: Citizen; has_recovery_key: boolean }>("/citizens/recovery/me"),
+    queryFn: () => api<{ citizen: Citizen }>("/citizens/recovery/me"),
     retry: false,
+  });
+  const citizen = own.error ? undefined : own.data?.citizen;
+  const complaints = useQuery({
+    queryKey: ["my-complaints", citizen?.id, lang],
+    queryFn: () => api<Row[]>(`/complaints/citizen/${citizen?.id}`, { language: lang }),
+    enabled: !!citizen,
   });
 
   async function act(action: () => Promise<void>) {
@@ -35,210 +51,197 @@ export function AccessPage() {
     }
   }
 
+  async function show() {
+    if (!/^[0-9]{11}$/.test(nationalId)) {
+      throw new Error(tText("يجب أن يتكون الرقم الوطني من 11 رقمًا."));
+    }
+    if (code.trim()) {
+      await api("/citizens/unlock", {
+        method: "POST",
+        body: { national_id: nationalId, tracking_code: code.trim() },
+      });
+      setBasicRows(null);
+      await own.refetch();
+      return;
+    }
+    const rows = await api<Row[]>("/citizens/lookup", {
+      method: "POST",
+      body: { national_id: nationalId },
+    });
+    setBasicRows(rows);
+    if (!rows.length) setMessage(tText("لا توجد شكاوى بهذا الرقم الوطني."));
+  }
+
+  function list(rows: Row[]) {
+    return (
+      <ul>
+        {rows.map((row, index) => (
+          <li key={row.tracking_code ?? index} style={{ marginBottom: 12 }}>
+            <b dir="auto">{row.title}</b>
+            <div className="muted">
+              {tText(STATUS_LABELS[row.status] ?? row.status)} ·{" "}
+              {new Date(row.created_at).toLocaleDateString(lang)}
+            </div>
+            {row.tracking_code && (
+              <Link to={`/track?code=${encodeURIComponent(row.tracking_code)}`}>
+                {tText("عرض التفاصيل")}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  const loadFailed = own.error instanceof ApiError && own.error.status !== 403;
+
   return (
     <div className="grid grid-two">
       <section className="panel">
-        <span className="eyebrow">ACCOUNT OWNERSHIP</span>
-        <h1>{tText("استعادة الوصول")}</h1>
+        <h1>{tText("شكاواي")}</h1>
         <p className="muted">
           {tText(
-            "الاسم أو الرقم الوطني وحده لا يثبت ملكية السجل. لا تشارك مفاتيح الاستعادة أو رموز تيليغرام.",
+            "أدخل رقمك الوطني لعرض شكاويك وحالاتها. لعرض التفاصيل أضف رمز متابعة أي شكوى تم التأكد من هويتها.",
           )}
         </p>
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void act(async () => {
-              await api("/citizens/recovery/key/restore", {
-                method: "POST",
-                body: { token: restore },
-              });
-              setRestore("");
-              setMessage(tText("تمت الاستعادة. استُهلك المفتاح."));
-            });
+            void act(show);
           }}
         >
-          <Field label={tText("مفتاح الاستعادة (استخدام واحد)")}>
+          <Field label={tText("الرقم الوطني")}>
+            <input
+              className="field"
+              dir="ltr"
+              inputMode="numeric"
+              maxLength={11}
+              required
+              value={nationalId}
+              onChange={(event) => {
+                setNationalId(event.target.value.replace(/\D/g, ""));
+                setBasicRows(null);
+                setRecovery(null);
+              }}
+            />
+          </Field>
+          <Field label={tText("رمز المتابعة (اختياري)")}>
             <input
               className="field code"
-              type="password"
+              dir="ltr"
               autoComplete="off"
-              required
-              value={restore}
-              onChange={(event) => setRestore(event.target.value)}
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
             />
           </Field>
           <button className="btn" disabled={busy}>
-            {tText("استعادة بالمفتاح")}
+            {tText("عرض")}
           </button>
         </form>
-        <hr />
-        <h3>{tText("طلب عبر تيليغرام")}</h3>
-        <Field label={tText("معرّف تيليغرام الرقمي")}>
-          <input
-            className="field"
-            dir="ltr"
-            inputMode="numeric"
-            pattern="[1-9][0-9]*"
-            required
-            value={telegram}
-            onChange={(event) => setTelegram(event.target.value)}
-          />
-        </Field>
-        <label className="muted">
-          <input
-            type="checkbox"
-            checked={consent}
-            onChange={(event) => setConsent(event.target.checked)}
-          />{" "}
-          {tText("أوافق على طلب إثبات الملكية عبر الحساب المرتبط أصلًا.")}
-        </label>
-        <button
-          className="btn secondary"
-          disabled={busy || !consent || !telegram}
-          onClick={() =>
-            void act(async () => {
-              const telegramId = Number(telegram);
-              if (!Number.isSafeInteger(telegramId) || telegramId <= 0) {
-                throw new Error(tText("أدخل معرّف تيليغرام رقميًا صحيحًا."));
-              }
-              const result = await api<{ token: string; expires_in: number }>(
-                "/citizens/recovery/telegram/start",
-                { method: "POST", body: { telegram_id: telegramId, consent: true } },
-              );
-              setPending(`/recover ${result.token}`);
-              setFinishToken(result.token);
-            })
-          }
-        >
-          {tText("بدء الاستعادة")}
-        </button>
-        {pending.startsWith("/recover") && (
-          <div className="status info code">
-            {pending}
-            <p className="muted">
-              {tText(
-                "أرسل الأمر في محادثة خاصة مع البوت الرسمي ووافق هناك فقط إن كنت بدأت الطلب. ثم أكمل من هذا المتصفح.",
-              )}
-            </p>
-            <button
-              className="btn"
-              onClick={() =>
-                void act(async () => {
-                  await api("/citizens/recovery/telegram/finish", {
-                    method: "POST",
-                    body: { token: finishToken },
-                  });
-                  setPending("");
-                  setMessage(tText("تمت الاستعادة."));
-                })
-              }
-            >
-              {tText("أكملت الموافقة")}
-            </button>
-          </div>
-        )}
-      </section>
-      <section className="panel">
-        <span className="eyebrow">TRUSTED BROWSER</span>
-        <h2>{tText("إدارة وسائل الوصول")}</h2>
-        {own.isLoading ? (
-          <div className="skeleton" />
-        ) : own.error && own.error instanceof ApiError && own.error.status !== 403 ? (
-          <CitizenLoadError message={own.error.message} onRetry={() => void own.refetch()} />
-        ) : own.error ? (
-          <p className="status info">
-            {tText("لا توجد جلسة مواطن موثوقة في هذا المتصفح. استعد الوصول أولًا.")}
-          </p>
-        ) : (
-          <>
-            <p className="muted">
-              {tText("جلسة موثوقة للمواطن")} {own.data?.citizen.first_name}.{" "}
-              {own.data?.has_recovery_key
-                ? tText("يوجد مفتاح حالي؛ الاستبدال يبطل السابق.")
-                : tText("لا يوجد مفتاح حالي.")}
-            </p>
-            <button
-              className="btn gold"
-              disabled={busy}
-              onClick={() =>
-                void act(async () => {
-                  if (
-                    own.data?.has_recovery_key &&
-                    !window.confirm(tText("إصدار مفتاح جديد سيبطل السابق. متابعة؟"))
-                  )
-                    return;
-                  const result = await api<{ key: string }>("/citizens/recovery/key", {
-                    method: "POST",
-                    body: {},
-                  });
-                  setKey(result.key);
-                })
-              }
-            >
-              {tText("إصدار مفتاح استعادة")}
-            </button>
-            {key && (
-              <div className="status info">
-                <p className="code">{key}</p>
-                <p>{tText("احفظه الآن خارج المتصفح. لن يُعرض مرة أخرى.")}</p>
-                <button
-                  className="btn secondary"
-                  onClick={() => void navigator.clipboard?.writeText(key)}
-                >
-                  {tText("نسخ")}
-                </button>
-                <button
-                  className="btn secondary"
-                  onClick={() => {
-                    const anchor = document.createElement("a");
-                    anchor.href = URL.createObjectURL(new Blob([key], { type: "text/plain" }));
-                    anchor.download = "shakwa-recovery-key.txt";
-                    anchor.click();
-                    URL.revokeObjectURL(anchor.href);
-                  }}
-                >
-                  {tText("تنزيل")}
-                </button>
-              </div>
-            )}
-            <label className="muted">
-              <input
-                type="checkbox"
-                checked={linkConsent}
-                onChange={(event) => setLinkConsent(event.target.checked)}
-              />{" "}
-              {tText("أوافق على ربط تيليغرام بهذه الجلسة الموثوقة.")}
-            </label>
-            <button
-              className="btn secondary"
-              disabled={busy || !linkConsent}
-              onClick={() =>
-                void act(async () => {
-                  const result = await api<{ token: string }>("/citizens/recovery/telegram/link", {
-                    method: "POST",
-                    body: {},
-                  });
-                  setPending(`/link ${result.token}`);
-                })
-              }
-            >
-              {tText("إنشاء إذن الربط")}
-            </button>
-            {pending.startsWith("/link") && (
-              <div className="status info code">
-                {pending}
-                <p className="muted">
-                  {tText("أرسل إلى البوت من الحساب المطلوب ووافق هناك. لا تُرسل الإذن لأحد.")}
-                </p>
-              </div>
-            )}
-          </>
-        )}
         {message && (
           <div className="status info" role="status">
             {message}
           </div>
+        )}
+        {!citizen && basicRows && list(basicRows)}
+        {loadFailed && (
+          <CitizenLoadError message={own.error!.message} onRetry={() => void own.refetch()} />
+        )}
+        {citizen && (
+          <>
+            <h2>{tText("كل شكاويك")}</h2>
+            {complaints.isLoading && <div className="skeleton" />}
+            {complaints.error && (
+              <CitizenLoadError
+                message={complaints.error.message}
+                onRetry={() => void complaints.refetch()}
+              />
+            )}
+            {complaints.data && list(complaints.data)}
+          </>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>{tText("تيليغرام (اختياري)")}</h2>
+        {citizen ? (
+          linkUrl ? (
+            <a className="btn" href={linkUrl} target="_blank" rel="noreferrer">
+              {tText("فتح في تيليغرام للتأكيد")}
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() =>
+                void act(async () => {
+                  const result = await api<{ bot_url?: string | null; token: string }>(
+                    "/citizens/recovery/telegram/link",
+                    { method: "POST" },
+                  );
+                  if (result.bot_url) setLinkUrl(result.bot_url);
+                  else setMessage(`/link ${result.token}`);
+                })
+              }
+            >
+              {tText("ربط حسابي بتيليغرام")}
+            </button>
+          )
+        ) : (
+          <>
+            <p className="muted">
+              {tText("إذا كان حسابك مربوطًا بتيليغرام، اكتب رقمك الوطني ثم ادخل من خلال البوت.")}
+            </p>
+            {!recovery ? (
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={busy || nationalId.length !== 11}
+                onClick={() =>
+                  void act(async () => {
+                    setRecovery(
+                      await api<{ token: string; bot_url?: string | null }>(
+                        "/citizens/recovery/telegram/start",
+                        { method: "POST", body: { national_id: nationalId, consent: true } },
+                      ),
+                    );
+                  })
+                }
+              >
+                {tText("الدخول عبر تيليغرام")}
+              </button>
+            ) : (
+              <div className="status info">
+                {recovery.bot_url ? (
+                  <a className="btn" href={recovery.bot_url} target="_blank" rel="noreferrer">
+                    {tText("١. افتح البوت ووافق")}
+                  </a>
+                ) : (
+                  <p className="code" dir="ltr">
+                    /recover {recovery.token}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="btn secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(async () => {
+                      await api("/citizens/recovery/telegram/finish", {
+                        method: "POST",
+                        body: { token: recovery.token },
+                      });
+                      setRecovery(null);
+                      await own.refetch();
+                    })
+                  }
+                >
+                  {tText("٢. أكملت الموافقة")}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>

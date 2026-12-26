@@ -9,6 +9,7 @@ from app.models.foundations import (
     StoredFile, ComplaintFile, CitizenFile, EvidenceReplyFile, AuditEvent, ComplaintHistory,
 )
 from app.models.complaint import Complaint, EvidenceReply, EvidenceRequest
+from app.models.user import Citizen
 from app.services.access import require_permission, check_permission
 from app.services.file_catalog import protected_path, read_protected_file
 from app.services.access_admin import directorate_or_422
@@ -39,13 +40,25 @@ def download(identifier: int, request: Request, db: Session = Depends(get_db)):
         for link in identity_links:
             if is_bot(request):
                 require_bot_owner(request, db, link.citizen_id)
+                if not db.get(Citizen, link.citizen_id).telegram_trusted:
+                    raise HTTPException(403, "تظهر صورة الهوية بعد تأكيد الهوية")
                 allowed = True
                 break
             if owns_citizen(request, link.citizen_id):
                 allowed = True
                 break
         if not allowed:
-            check_permission(current_employee(request, db), "files.identity.read", global_only=True)
+            employee = current_employee(request, db)
+            # Whoever may verify a complaint's identity may see the photo sent with it.
+            for complaint in db.query(Complaint).filter_by(identity_file_id=identifier).all():
+                try:
+                    authorize_complaint(employee, complaint, "complaints.update")
+                    allowed = True
+                    break
+                except HTTPException:
+                    continue
+        if not allowed:
+            check_permission(employee, "files.identity.read", global_only=True)
     else:
         links = db.query(ComplaintFile).filter_by(file_id=identifier).all()
         evidence_links = db.query(EvidenceReplyFile).filter_by(file_id=identifier).all()
@@ -80,16 +93,16 @@ def download(identifier: int, request: Request, db: Session = Depends(get_db)):
                     continue
         if not authorized:
             raise HTTPException(403, "لا تملك صلاحية تنزيل الملف")
-        if file.storage_disk == "supabase":
-            data = read_protected_file(file)
-            safe_name = quote(file.original_name or "file")
-            return Response(
-                content=data,
-                media_type="application/octet-stream",
-                headers={"Content-Disposition": f"attachment; filename*=UTF-8''{safe_name}"},
-            )
-        path = protected_path(file)
-        return FileResponse(path, filename=file.original_name, media_type="application/octet-stream")
+    if file.storage_disk == "supabase":
+        data = read_protected_file(file)
+        safe_name = quote(file.original_name or "file")
+        return Response(
+            content=data,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{safe_name}"},
+        )
+    path = protected_path(file)
+    return FileResponse(path, filename=file.original_name, media_type="application/octet-stream")
 
 
 @router.get("/admin/audit-events")

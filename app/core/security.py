@@ -58,6 +58,23 @@ def grant_citizen(request: Request, citizen_id: int):
     request.session["citizen_ownership"] = "registration-v2"
 
 
+def grant_submit(request: Request, citizen_id: int):
+    """Allows filing for this record, never reading its history."""
+    request.session["submit_citizen_id"] = citizen_id
+
+
+def can_submit(request: Request, citizen_id: int) -> bool:
+    return (owns_citizen(request, citizen_id)
+            or request.session.get("submit_citizen_id") == citizen_id)
+
+
+def bot_may_read(complaint) -> bool:
+    """An unconfirmed Telegram link only sees what was filed through it."""
+    citizen = complaint.citizen
+    return bool(citizen.telegram_trusted
+                or complaint.filed_by_telegram_id == citizen.telegram_id)
+
+
 def check_recovery_rate(request: Request):
     # Separate from staff login. Read the socket peer, never a caller-supplied
     # forwarded address. Credentials also have 256 bits of entropy.
@@ -183,6 +200,8 @@ def authorize_owner(request: Request, db: Session, complaint):
     """A secret tracking grant never grants the citizen account or its history."""
     if is_bot(request):
         require_bot_owner(request, db, complaint.citizen_id)
+        if not bot_may_read(complaint):
+            raise HTTPException(403, "تظهر التفاصيل بعد تأكيد الهوية")
     elif not (owns_citizen(request, complaint.citizen_id) or
               complaint.id in request.session.get("tracked_complaints", [])):
         raise HTTPException(403, "يلزم رمز المتابعة السري الخاص بهذه الشكوى")
@@ -205,12 +224,3 @@ def check_login_rate(request: Request):
     if len(attempts) >= 15:
         raise HTTPException(429, "محاولات كثيرة، حاول بعد خمس دقائق")
     attempts.append(now)
-
-def grant_submit(request: Request, citizen_id: int):
-    """Allows filing for this record, never reading its history."""
-    request.session["submit_citizen_id"] = citizen_id
-
-
-def can_submit(request: Request, citizen_id: int) -> bool:
-    return (owns_citizen(request, citizen_id)
-            or request.session.get("submit_citizen_id") == citizen_id)

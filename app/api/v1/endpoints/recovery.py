@@ -31,7 +31,7 @@ class TelegramProof(Credential):
 
 
 class RecoveryStart(BaseModel):
-    telegram_id: int = Field(gt=0)
+    national_id: str = Field(min_length=1, max_length=20)
     consent: bool
 
 
@@ -124,7 +124,11 @@ def start(data: RecoveryStart, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(400, "الموافقة على وسيلة الاستعادة مطلوبة")
     browser = secrets.token_urlsafe(32)
     request.session["recovery_browser"] = browser
-    citizen = db.query(Citizen).filter_by(telegram_id=data.telegram_id).first()
+    citizen = db.query(Citizen).filter(
+        Citizen.national_id == data.national_id,
+        Citizen.telegram_id.isnot(None),
+        Citizen.telegram_trusted.is_(True),
+    ).first()
     # Same response shape for unknown accounts; do not expose existence.
     token = challenge(db, citizen, "recover", browser) if citizen else secrets.token_urlsafe(32)
     return {"token": token, "expires_in": 600, "bot_url": _bot_url("recover", token)}
@@ -196,7 +200,8 @@ def confirm_link(data: TelegramProof, request: Request, db: Session = Depends(ge
         changed = db.query(Citizen).filter(
             Citizen.id == row.citizen_id,
             Citizen.telegram_id == row.expected_telegram_id,
-        ).update({"telegram_id": data.telegram_id}, synchronize_session=False)
+        ).update({"telegram_id": data.telegram_id, "telegram_trusted": True},
+                 synchronize_session=False)
         if changed != 1:
             db.rollback()
             raise invalid()

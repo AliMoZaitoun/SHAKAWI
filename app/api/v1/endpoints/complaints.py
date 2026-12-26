@@ -8,7 +8,10 @@ from app.models.complaint import PriorityEnum
 from app.services.identity_check import result_data as identity_check_data
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.security import authorize_complaint, current_employee, is_bot, owns_citizen, require_bot, require_bot_owner, check_recovery_rate
+from app.core.security import (
+    authorize_complaint, authorize_owner, bot_may_read, can_submit, check_recovery_rate,
+    current_employee, is_bot, owns_citizen, require_bot, require_bot_owner,
+)
 from app.db.session import get_db
 from app.models.complaint import Attachment, Complaint, ComplaintNote, StatusEnum, PublicComplaintReview
 from app.schemas.public_review import ReviewInput
@@ -20,7 +23,7 @@ from app.services.notifications import MESSAGES, notify, notify_note
 from app.services.uploads import UPLOAD_DIR, save_upload
 from app.services.access import has_permission, scope_query
 from app.services.access_admin import directorate_or_422
-from app.models.foundations import StoredFile, ComplaintFile
+from app.models.foundations import StoredFile, ComplaintFile, CitizenFile
 from app.services.file_catalog import protected_path
 from app.services.complaint_types import complaint_category_label, complaint_snapshot_data
 
@@ -79,6 +82,9 @@ def complaint_data(db, complaint, staff=False, employee=None):
             "phone": citizen.phone, "national_id": citizen.national_id,
             "identity_check": identity_check_data(db, citizen.id),
         } if citizen else None
+        data["identity_file_url"] = (f"/api/v1/files/{complaint.identity_file_id}/download"
+                                     if complaint.identity_file_id else None)
+        data["identity_verified_at"] = complaint.identity_verified_at
     if not staff or (employee and has_permission(employee, "complaints.files.read", complaint.directorate_id)):
         for item, link in db.query(StoredFile, ComplaintFile).join(
             ComplaintFile, ComplaintFile.file_id == StoredFile.id,
@@ -91,6 +97,25 @@ def complaint_data(db, complaint, staff=False, employee=None):
                 "file_url": f"/api/v1/files/{item.id}/download" if item.purged_at is None else None,
             })
     return data
+
+
+@router.post("/{complaint_id}/verify-identity")
+def verify_identity(complaint_id: int, employee=Depends(current_employee),
+                    db: Session = Depends(get_db)):
+    complaint = find_complaint(db, complaint_id)
+    authorize_complaint(employee, complaint, "complaints.update")
+    if not complaint.identity_file_id:
+        raise HTTPException(409, "لا توجد صورة هوية مرفقة بهذه الشكوى")
+    complaint.identity_verified_at = datetime.now(timezone.utc)
+    complaint.identity_verified_by = employee.id
+    citizen = complaint.citizen
+    if citizen.telegram_id and complaint.filed_by_telegram_id == citizen.telegram_id:
+        citizen.telegram_trusted = True
+    from app.services.audit import record_event
+    record_event(db, "complaint.identity_verified", "complaints", complaint.id,
+                 actor_user_id=employee.user_id)
+    db.commit()
+    return {"id": complaint.id, "identity_verified_at": complaint.identity_verified_at}
 
 
 @router.post("/{complaint_id}/public-review")
@@ -129,7 +154,7 @@ async def review_public_text(complaint_id: int, data: ReviewInput,
 def create_complaint(data: ComplaintCreate, request: Request, db: Session = Depends(get_db)):
     if is_bot(request):
         require_bot_owner(request, db, data.citizen_id)
-    if not is_bot(request) and not owns_citizen(request, data.citizen_id):
+    if not is_bot(request) and not can_submit(request, data.citizen_id):
         raise HTTPException(403, "يرجى إدخال بيانات المواطن أولاً")
     if not db.get(Citizen, data.citizen_id):
         raise HTTPException(404, "المواطن غير موجود")
@@ -138,6 +163,22 @@ def create_complaint(data: ComplaintCreate, request: Request, db: Session = Depe
     if not directorate_available(db, data.directorate_id):
         raise HTTPException(422, "الجهة غير متاحة حاليًا لتقديم الشكاوى")
     complaint = ComplaintService.create_complaint(db, data)
+    if is_bot(request):
+        complaint.filed_by_telegram_id = complaint.citizen.telegram_id
+        # The bot uploads the photo only while registering, just before this call.
+        current = db.query(CitizenFile).filter_by(
+            citizen_id=data.citizen_id, purpose="identity", is_current=True).first()
+        first = db.query(Complaint.id).filter(
+            Complaint.filed_by_telegram_id == complaint.citizen.telegram_id,
+            Complaint.id != complaint.id).first() is None
+        complaint.identity_file_id = current.file_id if current and first else None
+    else:
+        uploaded = request.session.pop("identity_file", None)
+        if uploaded and uploaded[0] == data.citizen_id:
+            complaint.identity_file_id = uploaded[1]
+        for key in ("tracked_complaints", "filed_complaints"):
+            request.session[key] = (request.session.get(key, []) + [complaint.id])[-10:]
+    db.commit()
     return complaint_data(db, complaint)
 
 
@@ -254,7 +295,10 @@ def by_citizen(citizen_id: int, request: Request, db: Session = Depends(get_db))
         require_bot_owner(request, db, citizen_id)
     if not is_bot(request) and not owns_citizen(request, citizen_id):
         raise HTTPException(403, "لا تملك صلاحية الوصول إلى شكاوى هذا المواطن")
-    return [complaint_data(db, c) for c in db.query(Complaint).filter_by(citizen_id=citizen_id).all()]
+    rows = db.query(Complaint).filter_by(citizen_id=citizen_id).all()
+    if is_bot(request):
+        rows = [c for c in rows if bot_may_read(c)]
+    return [complaint_data(db, c) for c in rows]
 
 
 @router.get("/attachments/{attachment_id}/download")
@@ -272,7 +316,7 @@ def download(attachment_id: int, request: Request, employee=Depends(current_empl
 def get_complaint(complaint_id: int, request: Request, db: Session = Depends(get_db)):
     complaint = find_complaint(db, complaint_id)
     if is_bot(request):
-        require_bot_owner(request, db, complaint.citizen_id)
+        authorize_owner(request, db, complaint)
         return complaint_data(db, complaint)
     employee = current_employee(request, db)
     authorize_complaint(employee, complaint)
@@ -285,7 +329,8 @@ async def upload_attachment(complaint_id: int, request: Request, file: UploadFil
     complaint = find_complaint(db, complaint_id)
     if is_bot(request):
         require_bot_owner(request, db, complaint.citizen_id)
-    if not is_bot(request) and not owns_citizen(request, complaint.citizen_id):
+    if (not is_bot(request) and not owns_citizen(request, complaint.citizen_id)
+            and complaint.id not in request.session.get("filed_complaints", [])):
         employee = current_employee(request, db)
         authorize_complaint(employee, complaint, "complaints.update")
     path = await save_upload(file, db, directorate_id=complaint.directorate_id)
