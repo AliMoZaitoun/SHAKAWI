@@ -8,6 +8,10 @@ from bot.keyboards.inline import format_complaint_duration
 from bot.services.evidence import send_complaint_evidence_files
 
 
+# Telegram rejects messages over 4096 characters.
+MESSAGE_LIMIT = 4000
+
+
 def _chunks(text, limit=3500):
     text = str(text or "")
     return [text[index:index + limit] for index in range(0, len(text), limit)] or [""]
@@ -24,7 +28,6 @@ def complaint_detail_sections(complaint, lang):
         f"{t(lang, 'comp_title_label')} {escape(str(complaint.get('title', '')))}\n"
         f"{t(lang, 'comp_cat_label')} {escape(str(complaint.get('category', '')))}\n"
         f"{t(lang, 'comp_status_label')} <b>{escape(status)}</b>\n"
-        f"{t(lang, 'comp_priority_label')} <b>{escape(priority)}</b>\n"
         f"{t(lang, 'comp_code_label')} <code>{escape(str(complaint.get('tracking_code', '')))}</code>\n"
         f"{t(lang, 'comp_progress_label')} <b>{complaint.get('progress', 0)}%</b>\n"
         f"{t(lang, 'comp_privacy_label')} <b>{escape(visibility)}</b>"
@@ -74,14 +77,15 @@ def complaint_detail_sections(complaint, lang):
         sections.append((t(lang, "resolution_report_label"), str(complaint["resolution_report"])))
 
     attachments = complaint.get("attachments") or []
-    attachment_text = "\n".join(
-        f"• {item.get('name') or t(lang, 'evidence_file_label')} "
-        f"({item.get('file_type') or 'unknown'})"
-        + (f" · {t(lang, 'retention_file_purged')}"
-           if item.get("is_available") is False else "")
-        for item in attachments
-    ) or t(lang, "no_attachments")
-    sections.append((t(lang, "attachments_label"), attachment_text))
+    if attachments:
+        attachment_text = "\n".join(
+            f"• {item.get('name') or t(lang, 'evidence_file_label')} "
+            f"({item.get('file_type') or 'unknown'})"
+            + (f" · {t(lang, 'retention_file_purged')}"
+               if item.get("is_available") is False else "")
+            for item in attachments
+        )
+        sections.append((t(lang, "attachments_label"), attachment_text))
 
     requests = complaint.get("evidence_requests") or []
     evidence_lines = []
@@ -103,9 +107,23 @@ def complaint_detail_sections(complaint, lang):
                     f"• {item.get('name') or t(lang, 'evidence_file_label')} "
                     f"({item.get('file_type') or 'unknown'})"
                 )
-    evidence_text = "\n\n".join(evidence_lines) or t(lang, "no_evidence_requests")
-    sections.append((t(lang, "evidence_requests_label"), evidence_text))
+    if evidence_lines:
+        sections.append((t(lang, "evidence_requests_label"), "\n\n".join(evidence_lines)))
     return summary, sections
+
+
+def pack_messages(summary, sections, lang):
+    """Join the summary and sections into as few messages as Telegram allows."""
+    messages = [summary]
+    for label, body in sections:
+        for index, chunk in enumerate(_chunks(body)):
+            heading = label if index == 0 else t(lang, "continued_label")
+            block = f"{heading}\n{escape(chunk)}"
+            if len(messages[-1]) + len(block) + 2 <= MESSAGE_LIMIT:
+                messages[-1] += f"\n\n{block}"
+            else:
+                messages.append(block)
+    return messages
 
 
 def evidence_reply_keyboard(complaint, lang, enabled):
@@ -131,13 +149,12 @@ async def send_complaint_detail(
 ):
     summary, sections = complaint_detail_sections(complaint, lang)
     keyboard = evidence_reply_keyboard(complaint, lang, allow_evidence_reply)
+    first, *rest = pack_messages(summary, sections, lang)
     if edit:
-        await message.edit_text(summary, reply_markup=keyboard, parse_mode="HTML")
+        await message.edit_text(first, reply_markup=keyboard, parse_mode="HTML")
     else:
-        await message.answer(summary, reply_markup=keyboard, parse_mode="HTML")
-    for label, body in sections:
-        for index, chunk in enumerate(_chunks(body)):
-            heading = label if index == 0 else t(lang, "continued_label")
-            await message.answer(f"{heading}\n{escape(chunk)}", parse_mode="HTML")
+        await message.answer(first, reply_markup=keyboard, parse_mode="HTML")
+    for text in rest:
+        await message.answer(text, parse_mode="HTML")
     if session is not None:
         await send_complaint_evidence_files(message, session, complaint, lang)
