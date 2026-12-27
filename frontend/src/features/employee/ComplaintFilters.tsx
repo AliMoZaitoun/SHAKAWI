@@ -97,9 +97,9 @@ export function ComplaintFilters({
         <button type="button" className="btn secondary" onClick={() => void exportAs("xlsx")}>
           <Download size={15} /> {tText("تصدير Excel")}
         </button>
-        <button type="button" className="btn secondary" onClick={() => void exportAs("pdf")}>
+        {/* <button type="button" className="btn secondary" onClick={() => void exportAs("pdf")}>
           <Download size={15} /> {tText("تصدير PDF")}
-        </button>
+        </button> */}
       </div>
       <div className="form-grid complaint-filters-grid" hidden={!open} style={{ marginTop: 8 }}>
         <label className="field-label">

@@ -312,14 +312,26 @@ function AnalyticsResults({
                 title={tText("حسب التصنيف")}
                 subtitle={label(
                   lang,
-                  "توزيع الشكاوى حسب التصنيف",
-                  "Breakdown of complaints by category",
+                  "مقارنة كل تصنيف مع إجمالي الشكاوى (مرتّب من الأكثر للأقل)",
+                  "Each category compared against total complaints (highest first)",
                 )}
               />
               {categories.length ? (
-                <HorizontalBars
-                  items={categories.map((item) => [item.label, item.count])}
+                <ColoredBreakdownBars
+                  items={[...categories]
+                    .sort((a, b) => b.count - a.count)
+                    .map((item) => {
+                      const pct = data.total > 0 ? (item.count / data.total) * 100 : 0;
+                      return {
+                        key: item.label,
+                        label: item.label,
+                        count: item.count,
+                        percent: pct,
+                        color: shareColor(pct),
+                      };
+                    })}
                   lang={lang}
+                  showLegend
                 />
               ) : (
                 <EmptyBreakdown lang={lang} />
@@ -331,8 +343,14 @@ function AnalyticsResults({
                 subtitle={label(lang, "عدد الشكاوى في كل مستوى", "Complaint count at each level")}
               />
               {priorities.length ? (
-                <HorizontalBars
-                  items={priorities.map(([name, count]) => [priorityLabel(name, lang), count])}
+                <ColoredBreakdownBars
+                  items={priorities.map(([name, count]) => ({
+                    key: name,
+                    label: priorityLabel(name, lang),
+                    count,
+                    percent: data.total > 0 ? (count / data.total) * 100 : 0,
+                    color: priorityColor(name),
+                  }))}
                   lang={lang}
                 />
               ) : (
@@ -478,4 +496,90 @@ function definitionText(value: string, key: string, lang: string) {
 
 function label(lang: string, arabic: string, english: string) {
   return lang === "en" ? english : arabic;
+}
+
+type BreakdownItem = {
+  key: string;
+  label: string;
+  count: number;
+  percent: number;
+  color: string;
+};
+
+function ColoredBreakdownBars({
+  items,
+  lang,
+  showLegend = false,
+}: {
+  items: BreakdownItem[];
+  lang: string;
+  showLegend?: boolean;
+}) {
+  const maxCount = Math.max(...items.map((item) => item.count), 1);
+
+  return (
+    <div className="stat-bars">
+      {items.map((item) => {
+        const widthPct = item.count > 0 ? Math.max(4, (item.count / maxCount) * 100) : 0;
+        return (
+          <div className="stat-bar-row" key={item.key}>
+            <div className="stat-bar-meta">
+              <span className="stat-bar-name">
+                <span
+                  className="stat-bar-dot"
+                  style={{ backgroundColor: item.color }}
+                  aria-hidden="true"
+                />
+                {item.label}
+              </span>
+              <span className="stat-bar-values">
+                <strong>{formatNumber(item.count, lang)}</strong>
+                <span className="stat-bar-pct">{formatPercent(item.percent, lang)}%</span>
+              </span>
+            </div>
+            <div className="stat-bar-track" role="presentation">
+              <div
+                className="stat-bar-fill"
+                style={{ width: `${widthPct}%`, backgroundColor: item.color }}
+              />
+            </div>
+          </div>
+        );
+      })}
+
+      {showLegend && (
+        <div className="stat-bar-legend" aria-hidden="true">
+          <span>
+            <i style={{ backgroundColor: "#dc2626" }} /> ≥ 35%
+          </span>
+          <span>
+            <i style={{ backgroundColor: "#d97706" }} /> 20–34%
+          </span>
+          <span>
+            <i style={{ backgroundColor: "#1f4e5f" }} /> 10–19%
+          </span>
+          <span>
+            <i style={{ backgroundColor: "#64748b" }} /> &lt; 10%
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function shareColor(percent: number) {
+  if (percent >= 35) return "#dc2626";
+  if (percent >= 20) return "#d97706";
+  if (percent >= 10) return "#1f4e5f";
+  return "#64748b";
+}
+
+function priorityColor(priority: string) {
+  const colors: Record<string, string> = {
+    URGENT: "#dc2626",
+    HIGH: "#d97706",
+    MEDIUM: "#1f4e5f",
+    LOW: "#059669",
+  };
+  return colors[priority] ?? "#64748b";
 }
