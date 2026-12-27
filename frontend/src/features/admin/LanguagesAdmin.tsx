@@ -22,7 +22,9 @@ export function LanguagesPanel() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [search, setSearch] = useState("");
   const filtered = (languages.data ?? []).filter((language) =>
-    `${language.name} ${language.code}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+    `${language.name} ${language.code}`
+      .toLocaleLowerCase()
+      .includes(search.trim().toLocaleLowerCase()),
   );
 
   async function saveLanguage(event: FormEvent<HTMLFormElement>) {
@@ -46,14 +48,24 @@ export function LanguagesPanel() {
   return (
     <section className="languages-panel">
       <div className="row" style={{ justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
-        <label className="field-label" style={{ flex: 1, maxWidth: 420 }}>بحث بالاسم أو الرمز
-          <input className="field" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <label className="field-label" style={{ flex: 1, maxWidth: 420 }}>
+          <UiText source="بحث بالاسم أو الرمز" />
+          <input
+            className="field"
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
         </label>
-        <button className="btn" type="button" onClick={() => {
-          setEditing("");
-          setForm({ code: "", name: "", direction: "ltr", is_active: true });
-          setEditorOpen(true);
-        }}>
+        <button
+          className="btn"
+          type="button"
+          onClick={() => {
+            setEditing("");
+            setForm({ code: "", name: "", direction: "ltr", is_active: true });
+            setEditorOpen(true);
+          }}
+        >
           <UiText source="إضافة لغة" />
         </button>
       </div>
@@ -72,7 +84,9 @@ export function LanguagesPanel() {
             <thead>
               <tr>
                 {["الرمز", "الاسم", "الاتجاه", "الحالة", "الترجمات", "إجراء"].map((label) => (
-                  <th key={label}><UiText source={label} /></th>
+                  <th key={label}>
+                    <UiText source={label} />
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -82,95 +96,110 @@ export function LanguagesPanel() {
                   <td>{language.code}</td>
                   <td>{language.name}</td>
                   <td>{language.direction}</td>
-                  <td><UiText source={language.is_active ? "مفعّلة" : "معطلة"} /></td>
-                  <td><TranslationExcel languageCode={language.code} /></td>
                   <td>
-                    <button className="btn secondary" type="button" onClick={() => {
-                      setEditing(language.code);
-                      setForm({
-                        code: language.code,
-                        name: language.name,
-                        direction: language.direction,
-                        is_active: Boolean(language.is_active),
-                      });
-                      setEditorOpen(true);
-                    }}>
+                    <UiText source={language.is_active ? "مفعّلة" : "معطلة"} />
+                  </td>
+                  <td>
+                    <TranslationExcel languageCode={language.code} />
+                  </td>
+                  <td>
+                    <button
+                      className="btn secondary"
+                      type="button"
+                      onClick={() => {
+                        setEditing(language.code);
+                        setForm({
+                          code: language.code,
+                          name: language.name,
+                          direction: language.direction,
+                          is_active: Boolean(language.is_active),
+                        });
+                        setEditorOpen(true);
+                      }}
+                    >
                       <UiText source="تعديل" />
                     </button>
                   </td>
                 </tr>
               ))}
-              {!filtered.length && <tr><td colSpan={6} className="muted">لا توجد لغات مطابقة للبحث.</td></tr>}
+              {!filtered.length && (
+                <tr>
+                  <td colSpan={6} className="muted">
+                    <UiText source="لا توجد لغات مطابقة للبحث." />
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
       )}
-      {editorOpen && <Modal title={editing ? tText("تعديل اللغة") : tText("إضافة لغة")} onClose={() => setEditorOpen(false)}>
-      <form className="form-grid" onSubmit={(event) => void saveLanguage(event)}>
-        <label className="field-label">
-          <UiText source="رمز اللغة" />
-          <input
-            className="field"
-            required
-            disabled={!!editing}
-            value={form.code}
-            onChange={(event) => setForm({ ...form, code: event.target.value })}
-            placeholder="fr"
-          />
-        </label>
-        <label className="field-label">
-          <UiText source="الاسم" />
-          <input
-            className="field"
-            required
-            value={form.name}
-            onChange={(event) => setForm({ ...form, name: event.target.value })}
-          />
-        </label>
-        <label className="field-label">
-          <UiText source="الاتجاه" />
-          <select
-            className="field"
-            value={form.direction}
-            onChange={(event) =>
-              setForm({ ...form, direction: event.target.value as "rtl" | "ltr" })
-            }
-          >
-            <option value="ltr">
-              <UiText source="يسار إلى يمين" />
-            </option>
-            <option value="rtl">
-              <UiText source="يمين إلى يسار" />
-            </option>
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={form.is_active}
-            onChange={(event) => setForm({ ...form, is_active: event.target.checked })}
-          />{" "}
-          <UiText source="مفعّلة" />
-        </label>
-        <button className="btn" disabled={save.busy}>
-          <UiText source="حفظ اللغة" />
-        </button>
-      </form>
-      </Modal>}
+      {editorOpen && (
+        <Modal
+          title={editing ? tText("تعديل اللغة") : tText("إضافة لغة")}
+          onClose={() => setEditorOpen(false)}
+        >
+          <form className="form-grid" onSubmit={(event) => void saveLanguage(event)}>
+            <label className="field-label">
+              <UiText source="رمز اللغة" />
+              <input
+                className="field"
+                required
+                disabled={!!editing}
+                value={form.code}
+                onChange={(event) => setForm({ ...form, code: event.target.value })}
+                placeholder="fr"
+              />
+            </label>
+            <label className="field-label">
+              <UiText source="الاسم" />
+              <input
+                className="field"
+                required
+                value={form.name}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
+              />
+            </label>
+            <label className="field-label">
+              <UiText source="الاتجاه" />
+              <select
+                className="field"
+                value={form.direction}
+                onChange={(event) =>
+                  setForm({ ...form, direction: event.target.value as "rtl" | "ltr" })
+                }
+              >
+                <option value="ltr">{tText("يسار إلى يمين")}</option>
+                <option value="rtl">{tText("يمين إلى يسار")}</option>
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={form.is_active}
+                onChange={(event) => setForm({ ...form, is_active: event.target.checked })}
+              />{" "}
+              <UiText source="مفعّلة" />
+            </label>
+            <button className="btn" disabled={save.busy}>
+              <UiText source="حفظ اللغة" />
+            </button>
+          </form>
+        </Modal>
+      )}
       <p className="muted">
-        {tText(
-          "تفضيل لغة الواجهة يُحفظ على هذا الجهاز فقط. تُدار ترجمات النظام من ملف Excel.",
-        )}
+        {tText("تفضيل لغة الواجهة يُحفظ على هذا الجهاز فقط. تُدار ترجمات النظام من ملف Excel.")}
       </p>
       <AdminAlert text={save.message} isError={save.isError} />
     </section>
   );
 }
 
-
 export function LanguagesAdmin() {
   return (
-    <AdminPage title="اللغات والترجمات" subtitle="أضف اللغات وحمّل قالب الترجمة لكل لغة من الصف نفسه.">
+    <AdminPage
+      title="اللغات والترجمات"
+      subtitle="أضف اللغات وحمّل قالب الترجمة لكل لغة من الصف نفسه."
+    >
       <LanguagesPanel />
     </AdminPage>
   );

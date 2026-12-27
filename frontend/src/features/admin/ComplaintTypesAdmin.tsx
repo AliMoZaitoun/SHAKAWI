@@ -79,7 +79,7 @@ export function ComplaintTypesAdmin() {
     (d) => typeScope === null || Boolean(typeScope?.includes(d.id)),
   );
   const directorateName = (id?: number | null) =>
-    id ? (directorateOptions.find((d) => d.id === id)?.hierarchy_path ?? `#${id}`) : "عام";
+    id ? (directorateOptions.find((d) => d.id === id)?.hierarchy_path ?? `#${id}`) : tText("عام");
   const [editing, setEditing] = useState<ComplaintType | null>(null);
   const [form, setForm] = useState<FormState>(blank);
   const [show, setShow] = useState(false);
@@ -248,13 +248,13 @@ export function ComplaintTypesAdmin() {
                         <button
                           className="admin-icon-button"
                           type="button"
-                          title="حذف"
-                          aria-label={`حذف ${type.name}`}
+                          title={tText("حذف")}
+                          aria-label={`${tText("حذف")} ${type.name}`}
                           disabled={save.busy}
                           onClick={async () => {
                             if (
                               !window.confirm(
-                                `حذف النوع «${type.name}»؟ لا يُحذف إن كان مرتبطًا بشكاوى.`,
+                                `${tText("حذف النوع")} «${type.name}»؟ ${tText("لا يُحذف إن كان مرتبطًا بشكاوى.")}`,
                               )
                             )
                               return;
