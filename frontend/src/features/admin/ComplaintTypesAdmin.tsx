@@ -9,6 +9,7 @@ import { UiText } from "../../shared/i18n/UiText";
 import { AdminAlert, AdminPage, useAdminSave } from "./AdminPage";
 import { AdminDialog } from "./AdminDialog";
 import "./admin-ui.css";
+import { useConfirm } from "@/shared/ui/ConfirmDialog";
 
 const MINUTES_PER_DAY = 1440;
 const MAX_DAYS = Math.floor(5_256_000 / MINUTES_PER_DAY);
@@ -73,6 +74,7 @@ export function ComplaintTypesAdmin() {
   const save = useAdminSave();
   const dirs = useResource<Directorate[]>("/directorates", lang);
   const session = useSession();
+  const { confirm } = useConfirm();
   const directorateOptions = dirs.data ?? [];
   const typeScope = session.data?.permissions?.["complaint_types.manage"]?.directorate_ids;
   const availableDirectorates = directorateOptions.filter(
@@ -216,9 +218,9 @@ export function ComplaintTypesAdmin() {
                     <td>
                       <b>{type.name}</b>
                       {type.description && <div className="muted">{type.description}</div>}
-                      {type.inherit_to_children && (
+                      {/* {type.inherit_to_children && (
                         <small className="muted">{tText("موروث للمديريات الأبناء")}</small>
-                      )}
+                      )} */}
                     </td>
                     <td>{directorateName(type.directorate_id)}</td>
                     <td>
@@ -340,11 +342,11 @@ export function ComplaintTypesAdmin() {
                     <option value="weeks">{tText("أسابيع")}</option>
                   </select>
                 </div>
-                {!editing?.is_system && (
+                {/* {!editing?.is_system && (
                   <small className="muted">
                     {tText("تُحسب المدة بشكل متواصل من وقت تقديم الشكوى، لا كأيام دوام.")}
                   </small>
-                )}
+                )} */}
               </label>
               <label className="field-label full">
                 <UiText source="وصف اختياري لمساعدة المواطن" />
