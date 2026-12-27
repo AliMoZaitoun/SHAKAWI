@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Download } from "lucide-react";
+import { exportStatisticsPdf } from "./exportStatisticsPdf";
 import { api } from "../../shared/api/client";
-import { downloadFile } from "../../shared/api/download";
 import { useResource, useSession } from "../../shared/api/hooks";
 import type { Directorate } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
@@ -11,7 +12,6 @@ import { hasPermission } from "./permissions";
 import {
   DailyChart,
   EmptyBreakdown,
-  HorizontalBars,
   makeDailyBuckets,
   StatusDonut,
   trendDescription,
@@ -31,13 +31,19 @@ type Analytics = {
   definitions: Record<string, string>;
 };
 
+type PeriodKey = "week" | "month" | "90" | "year" | "";
+
 export function Statistics() {
   const { lang, tText } = useI18n();
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const initialRange = useMemo(() => getPresetRange("month"), []);
+  const [from, setFrom] = useState(initialRange.start);
+  const [to, setTo] = useState(initialRange.end);
   const [directorate, setDirectorate] = useState("");
-  const [query, setQuery] = useState("");
-  const [period, setPeriod] = useState("30");
+  const [query, setQuery] = useState(() =>
+    new URLSearchParams({ start_date: initialRange.start, end_date: initialRange.end }).toString(),
+  );
+  const [period, setPeriod] = useState<PeriodKey>("month");
+  const [exporting, setExporting] = useState(false);
   const [customDates, setCustomDates] = useState(false);
   const session = useSession();
   const directorates = useResource<Directorate[]>("/directorates", lang);
@@ -48,10 +54,38 @@ export function Statistics() {
     retry: false,
   });
 
+  const selectedDirectorateName =
+    directorates.data?.find((item) => String(item.id) === directorate)?.hierarchy_path ??
+    directorates.data?.find((item) => String(item.id) === directorate)?.name ??
+    tText("وفق نطاقي");
+
   return (
     <StaffGate required="reports.view">
       <div className="statistics-page">
-        <header className="statistics-heading">
+        <div className="statistics-print-only statistics-print-header">
+          <div>
+            <h1>{tText("إحصائيات الشكاوى")}</h1>
+            <p>
+              <strong>{tText("المديرية")}:</strong> {selectedDirectorateName}
+            </p>
+            {analytics.data && (
+              <p>
+                <strong>{label(lang, "الفترة", "Period")}:</strong>{" "}
+                {formatDateRange(
+                  analytics.data.filters.start_date,
+                  analytics.data.filters.end_date,
+                  lang,
+                )}
+              </p>
+            )}
+          </div>
+          <div className="statistics-print-meta">
+            <span>{label(lang, "تاريخ الطباعة", "Printed on")}</span>
+            <strong>{new Date().toLocaleString(lang === "en" ? "en" : "ar")}</strong>
+          </div>
+        </div>
+
+        <header className="statistics-heading no-print">
           <div>
             <div className="eyebrow">{label(lang, "لوحة الأداء", "SERVICE PERFORMANCE")}</div>
             <h1>{tText("إحصائيات الشكاوى")}</h1>
@@ -70,22 +104,33 @@ export function Statistics() {
           )}
         </header>
 
-        <div className="row" style={{ marginBottom: 12 }}>
+        <div className="row no-print" style={{ marginBottom: 12 }}>
           <button
             type="button"
             className="btn secondary"
-            onClick={() =>
-              void downloadFile(
-                `/analytics/export.pdf${query ? `?${query}` : ""}`,
-                "statistics.pdf",
-              ).catch(() => undefined)
-            }
+            disabled={exporting || analytics.isLoading || !analytics.data}
+            onClick={async () => {
+              if (!analytics.data) return;
+              setExporting(true);
+              try {
+                await exportStatisticsPdf(analytics.data, {
+                  lang,
+                  directorateName: selectedDirectorateName,
+                });
+              } finally {
+                setExporting(false);
+              }
+            }}
           >
-            تنزيل الإحصاءات PDF
+            <Download size={15} />
+            {exporting
+              ? label(lang, "جارٍ تجهيز PDF...", "Preparing PDF...")
+              : label(lang, "تنزيل الإحصاءات PDF", "Download PDF")}
           </button>
         </div>
+
         <form
-          className="statistics-filters"
+          className="statistics-filters no-print"
           onSubmit={(event) => {
             event.preventDefault();
             const params = new URLSearchParams();
@@ -112,20 +157,22 @@ export function Statistics() {
               role="group"
               aria-label={label(lang, "الفترة", "Period")}
             >
-              {[
-                ["7", label(lang, "٧ أيام", "7 days")],
-                ["30", label(lang, "٣٠ يومًا", "30 days")],
-                ["90", label(lang, "٩٠ يومًا", "90 days")],
-                ["366", label(lang, "سنة", "1 year")],
-              ].map(([days, caption]) => (
+              {(
+                [
+                  ["week", label(lang, "هذا الأسبوع", "This week")],
+                  ["month", label(lang, "هذا الشهر", "This month")],
+                  ["90", label(lang, "آخر ٩٠ يومًا", "Last 90 days")],
+                  ["year", label(lang, "هذه السنة", "This year")],
+                ] as const
+              ).map(([key, caption]) => (
                 <button
                   className="statistics-range-button"
                   type="button"
-                  key={days}
-                  aria-pressed={period === days}
+                  key={key}
+                  aria-pressed={period === key}
                   onClick={() => {
-                    const range = getRange(Number(days));
-                    setPeriod(days);
+                    const range = getPresetRange(key);
+                    setPeriod(key);
                     setFrom(range.start);
                     setTo(range.end);
                     const params = new URLSearchParams({
@@ -374,7 +421,7 @@ function AnalyticsResults({
       )}
 
       {Object.keys(data.definitions).length > 0 && (
-        <details className="statistics-definitions">
+        <details className="statistics-definitions no-print">
           <summary>{tText("تعريفات المؤشرات")}</summary>
           <div className="statistics-definition-list">
             {Object.entries(data.definitions).map(([key, value]) => (
@@ -433,6 +480,36 @@ function formatDate(value: string, lang: string, compact = false) {
 
 function formatDateRange(start: string, end: string, lang: string) {
   return `${formatDate(start, lang)} – ${formatDate(end, lang)}`;
+}
+
+function getPresetRange(preset: Exclude<PeriodKey, "">) {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+
+  if (preset === "week") {
+    // الأسبوع يبدأ السبت (6) وينتهي الجمعة (5)
+    const daysSinceSaturday = (now.getDay() + 1) % 7;
+    const start = new Date(now);
+    start.setDate(now.getDate() - daysSinceSaturday);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    return { start: localDate(start), end: localDate(end) };
+  }
+
+  if (preset === "month") {
+    const start = new Date(year, month, 1);
+    const end = new Date(year, month + 1, 0);
+    return { start: localDate(start), end: localDate(end) };
+  }
+
+  if (preset === "year") {
+    const start = new Date(year, 0, 1);
+    const end = new Date(year, 11, 31);
+    return { start: localDate(start), end: localDate(end) };
+  }
+
+  return getRange(90);
 }
 
 function getRange(days: number) {
