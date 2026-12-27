@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
-import { exportStatisticsPdf } from "./exportStatisticsPdf";
+import { Printer } from "lucide-react";
 import { api } from "../../shared/api/client";
 import { useResource, useSession } from "../../shared/api/hooks";
 import type { Directorate } from "../../shared/api/types";
@@ -43,7 +42,6 @@ export function Statistics() {
     new URLSearchParams({ start_date: initialRange.start, end_date: initialRange.end }).toString(),
   );
   const [period, setPeriod] = useState<PeriodKey>("month");
-  const [exporting, setExporting] = useState(false);
   const [customDates, setCustomDates] = useState(false);
   const session = useSession();
   const directorates = useResource<Directorate[]>("/directorates", lang);
@@ -108,24 +106,11 @@ export function Statistics() {
           <button
             type="button"
             className="btn secondary"
-            disabled={exporting || analytics.isLoading || !analytics.data}
-            onClick={async () => {
-              if (!analytics.data) return;
-              setExporting(true);
-              try {
-                await exportStatisticsPdf(analytics.data, {
-                  lang,
-                  directorateName: selectedDirectorateName,
-                });
-              } finally {
-                setExporting(false);
-              }
-            }}
+            disabled={analytics.isLoading || !analytics.data}
+            onClick={() => window.print()}
           >
-            <Download size={15} />
-            {exporting
-              ? label(lang, "جارٍ تجهيز PDF...", "Preparing PDF...")
-              : label(lang, "تنزيل الإحصاءات PDF", "Download PDF")}
+            <Printer size={15} />
+            {label(lang, "طباعة / حفظ PDF", "Print / Save PDF")}
           </button>
         </div>
 
