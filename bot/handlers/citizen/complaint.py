@@ -6,7 +6,7 @@ from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
 
-from bot.i18n import all_variants, t
+from bot.i18n import t
 from bot.keyboards.inline import (
     format_complaint_duration, get_complaint_types_keyboard, get_directorates_keyboard,
 )
@@ -144,8 +144,8 @@ async def process_category(callback: CallbackQuery, state: FSMContext):
         sla_duration_minutes=selected.get("sla_duration_minutes"),
     )
     await callback.message.answer(
-        _type_intro(selected, lang) + "\n\n" + t(lang, "ask_location"),
-        reply_markup=keyboards.location(lang), parse_mode="HTML",
+        _type_intro(selected, lang) + "\n\n" + t(lang, "ask_manual_address"),
+        reply_markup=ReplyKeyboardRemove(), parse_mode="HTML",
     )
     await state.set_state(ComplaintForm.waiting_for_location)
     await callback.answer()
@@ -157,16 +157,16 @@ async def _ask_title(message, state):
     await state.set_state(ComplaintForm.title)
 
 
-@router.message(ComplaintForm.waiting_for_location, F.location)
-async def process_location_geo(message: Message, state: FSMContext):
-    await state.update_data(latitude=message.location.latitude, longitude=message.location.longitude)
-    await _ask_title(message, state)
+# @router.message(ComplaintForm.waiting_for_location, F.location)
+# async def process_location_geo(message: Message, state: FSMContext):
+#     await state.update_data(latitude=message.location.latitude, longitude=message.location.longitude)
+#     await _ask_title(message, state)
 
 
-@router.message(ComplaintForm.waiting_for_location, F.text.in_(all_variants("btn_manual_address")))
-async def process_location_manual_prompt(message: Message, state: FSMContext):
-    lang = await get_lang(state)
-    await message.answer(t(lang, "ask_manual_address"), reply_markup=ReplyKeyboardRemove(), parse_mode="HTML")
+# @router.message(ComplaintForm.waiting_for_location, F.text.in_(all_variants("btn_manual_address")))
+# async def process_location_manual_prompt(message: Message, state: FSMContext):
+#     lang = await get_lang(state)
+#     await message.answer(t(lang, "ask_manual_address"), reply_markup=ReplyKeyboardRemove(), parse_mode="HTML")
 
 
 @router.message(ComplaintForm.waiting_for_location, F.text, ~F.text.startswith("/"))
