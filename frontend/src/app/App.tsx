@@ -26,6 +26,7 @@ import { BrandingSettings } from "../features/admin/brand-settings/BrandingSetti
 import { AuthoritySettingsPage } from "../features/admin/AuthoritySettingsPage";
 import { HelpPage } from "../features/employee/HelpPage";
 import { BrandingRuntime } from "../shared/branding/Branding";
+import { ConfirmProvider } from "../shared/ui/ConfirmDialog";
 
 function NotFound() {
   const { tText } = useI18n();
@@ -43,45 +44,55 @@ function NotFound() {
 
 function AuthorityRedirect() {
   const { authorityId } = useParams();
-  return <Navigate to={authorityId ? `/?authority_id=${encodeURIComponent(authorityId)}` : "/"} replace />;
+  return (
+    <Navigate
+      to={authorityId ? `/?authority_id=${encodeURIComponent(authorityId)}` : "/"}
+      replace
+    />
+  );
 }
 
 export default function App() {
   return (
     <I18nProvider>
-      <BrandingRuntime />
-      <Routes>
-        <Route element={<Shell />}>
-          <Route index element={<HomePage />} />
-          <Route path="/authority/:authorityId" element={<AuthorityRedirect />} />
-          <Route path="/complaints/new" element={<NewComplaintPage />} />
-          <Route path="/complaints/mine" element={<MyComplaintsPage />} />
-          <Route path="/track" element={<TrackPage />} />
-          <Route path="/public" element={<PublicPage />} />
-          <Route path="/public/:id" element={<PublicDetailPage />} />
-          <Route path="/access" element={<AccessPage />} />
-          <Route path="*" element={<NotFound />} />
-        </Route>
-        <Route path="/employee/login" element={<EmployeeLogin />} />
-        <Route element={<EmployeeShell />}>
-          <Route path="/employee/complaints" element={<EmployeeHome />} />
-          <Route path="/employee/complaints/:id" element={<EmployeeComplaintDetail />} />
-          <Route path="/employee/complaints/:id/tools" element={<ComplaintToolsPage />} />
-          <Route path="/employee/statistics" element={<Statistics />} />
-          <Route path="/employee/account" element={<EmployeeAccount />} />
-          <Route path="/employee/admin/directorates" element={<DirectoratesAdmin />} />
-          <Route path="/employee/admin/complaint-types" element={<ComplaintTypesAdmin />} />
-          <Route path="/employee/admin/settings/files" element={<FileSettingsAdmin />} />
-          <Route path="/employee/admin/settings/branding" element={<BrandingSettings />} />
-          <Route path="/employee/admin/employees" element={<EmployeesAdmin />} />
-          <Route path="/employee/admin/roles" element={<RolesAdmin />} />
-          <Route path="/employee/admin/languages" element={<TranslationsAdmin />} />
-          <Route path="/employee/admin/translations" element={<Navigate to="/employee/admin/languages" replace />} />
-          <Route path="/employee/admin/authority-settings" element={<AuthoritySettingsPage />} />
-<Route path="/employee/help" element={<HelpPage />} />
-<Route path="/employee/admin/audit" element={<AuditAdmin />} />
-        </Route>
-      </Routes>
+      <ConfirmProvider>
+        <BrandingRuntime />
+        <Routes>
+          <Route element={<Shell />}>
+            <Route index element={<HomePage />} />
+            <Route path="/authority/:authorityId" element={<AuthorityRedirect />} />
+            <Route path="/complaints/new" element={<NewComplaintPage />} />
+            <Route path="/complaints/mine" element={<MyComplaintsPage />} />
+            <Route path="/track" element={<TrackPage />} />
+            <Route path="/public" element={<PublicPage />} />
+            <Route path="/public/:id" element={<PublicDetailPage />} />
+            <Route path="/access" element={<AccessPage />} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+          <Route path="/employee/login" element={<EmployeeLogin />} />
+          <Route element={<EmployeeShell />}>
+            <Route path="/employee/complaints" element={<EmployeeHome />} />
+            <Route path="/employee/complaints/:id" element={<EmployeeComplaintDetail />} />
+            <Route path="/employee/complaints/:id/tools" element={<ComplaintToolsPage />} />
+            <Route path="/employee/statistics" element={<Statistics />} />
+            <Route path="/employee/account" element={<EmployeeAccount />} />
+            <Route path="/employee/admin/directorates" element={<DirectoratesAdmin />} />
+            <Route path="/employee/admin/complaint-types" element={<ComplaintTypesAdmin />} />
+            <Route path="/employee/admin/settings/files" element={<FileSettingsAdmin />} />
+            <Route path="/employee/admin/settings/branding" element={<BrandingSettings />} />
+            <Route path="/employee/admin/employees" element={<EmployeesAdmin />} />
+            <Route path="/employee/admin/roles" element={<RolesAdmin />} />
+            <Route path="/employee/admin/languages" element={<TranslationsAdmin />} />
+            <Route
+              path="/employee/admin/translations"
+              element={<Navigate to="/employee/admin/languages" replace />}
+            />
+            <Route path="/employee/admin/authority-settings" element={<AuthoritySettingsPage />} />
+            <Route path="/employee/help" element={<HelpPage />} />
+            <Route path="/employee/admin/audit" element={<AuditAdmin />} />
+          </Route>
+        </Routes>
+      </ConfirmProvider>
     </I18nProvider>
   );
 }

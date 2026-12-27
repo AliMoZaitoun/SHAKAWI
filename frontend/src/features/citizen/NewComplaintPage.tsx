@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { setBrandAuthority } from "../../shared/branding/Branding";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Check, Clipboard, Upload } from "lucide-react";
+import { ArrowLeft, Check, Clipboard, Loader2, Upload } from "lucide-react";
 import { api, upload } from "../../shared/api/client";
 import { useDirectorates, useResource } from "../../shared/api/hooks";
 import type {
@@ -16,6 +16,43 @@ import { formatDuration } from "../../shared/formatDuration";
 import { FormField as Field } from "../../shared/ui/FormField";
 import { UiText } from "../../shared/i18n/UiText";
 import { CitizenLoadError } from "./shared";
+import { useConfirm } from "@/shared/ui/ConfirmDialog";
+
+const CITIZEN_SESSION_KEY = "shakwa_citizen_profile";
+
+function loadSavedCitizen() {
+  try {
+    const raw = window.sessionStorage.getItem(CITIZEN_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<{
+      first_name: string;
+      last_name: string;
+      phone: string;
+      national_id: string;
+    }>;
+    return {
+      first_name: typeof parsed.first_name === "string" ? parsed.first_name : "",
+      last_name: typeof parsed.last_name === "string" ? parsed.last_name : "",
+      phone: typeof parsed.phone === "string" ? parsed.phone : "",
+      national_id: typeof parsed.national_id === "string" ? parsed.national_id : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveCitizenToSession(data: {
+  first_name: string;
+  last_name: string;
+  phone: string;
+  national_id: string;
+}) {
+  try {
+    window.sessionStorage.setItem(CITIZEN_SESSION_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
 
 export function NewComplaintPage() {
   const { lang, tText } = useI18n();
@@ -30,17 +67,21 @@ export function NewComplaintPage() {
   );
   const directorates = useDirectorates(lang, authorityScopeId ?? undefined);
   const [step, setStep] = useState(1);
-  const [form, setForm] = useState({
-    first_name: "",
-    last_name: "",
-    phone: "",
-    national_id: "",
-    title: "",
-    details: "",
-    complaint_type_id: "",
-    directorate_id: "",
-    is_public: true,
+  const [form, setForm] = useState(() => {
+    const saved = loadSavedCitizen();
+    return {
+      first_name: saved?.first_name ?? "",
+      last_name: saved?.last_name ?? "",
+      phone: saved?.phone ?? "",
+      national_id: saved?.national_id ?? "",
+      title: "",
+      details: "",
+      complaint_type_id: "",
+      directorate_id: "",
+      is_public: true,
+    };
   });
+  const { confirm } = useConfirm();
   const complaintTypes = useResource<ComplaintType[]>(
     form.directorate_id
       ? `/complaint-types?directorate_id=${form.directorate_id}`
@@ -55,6 +96,8 @@ export function NewComplaintPage() {
   const [citizenId, setCitizenId] = useState<number | null>(null);
   const [complaint, setComplaint] = useState<Complaint | null>(null);
   const [busy, setBusy] = useState(false);
+  const [busyStage, setBusyStage] = useState("");
+  const [codeSaved, setCodeSaved] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [createdId, setCreatedId] = useState<number | null>(null);
@@ -83,6 +126,38 @@ export function NewComplaintPage() {
       );
       return [...previous, ...uniqueIncoming];
     });
+  }
+
+  async function startNewComplaint() {
+    if (!codeSaved) {
+      const ok = await confirm({
+        variant: "warning",
+        title: lang === "en" ? "Did you save your tracking code?" : "هل حفظت رمز المتابعة؟",
+        message: tText(
+          "هل أنت متأكد من حفظ رمز المتابعة؟ بعد الانتقال لن يظهر الرمز هنا مرة أخرى.",
+        ),
+        confirmText: lang === "en" ? "Yes, start new" : "نعم، ابدأ شكوى جديدة",
+        cancelText: lang === "en" ? "Stay here" : "العودة لحفظ الرمز",
+      });
+      if (!ok) return;
+    }
+    setComplaint(null);
+    setCreatedId(null);
+    setFiles([]);
+    setIdPhoto(null);
+    setIdPhotoUploaded(false);
+    setCitizenId(null);
+    setError("");
+    setFieldErrors({});
+    setCodeSaved(false);
+    setForm((previous) => ({
+      ...previous,
+      title: "",
+      details: "",
+      complaint_type_id: "",
+      is_public: true,
+    }));
+    setStep(1);
   }
 
   function validateStep1() {
@@ -135,6 +210,20 @@ export function NewComplaintPage() {
     idPhotoInputRef.current.files = dt.files;
   }, [step, idPhoto]);
 
+  // اختيار الجهة تلقائيًا إذا لم تتوفر سوى هيئة/مديرية واحدة
+  useEffect(() => {
+    const list = directorates.data;
+    if (!list || list.length !== 1) return;
+    const onlyId = String(list[0].id);
+    setForm((previous) =>
+      previous.directorate_id === onlyId
+        ? previous
+        : { ...previous, directorate_id: onlyId, complaint_type_id: "" },
+    );
+    clearFieldError("directorate_id");
+    setBrandAuthority(onlyId);
+  }, [directorates.data]);
+
   function downloadTrackingCode(code: string) {
     const url = URL.createObjectURL(new Blob([`${code}\n`], { type: "text/plain;charset=utf-8" }));
     const link = document.createElement("a");
@@ -181,23 +270,29 @@ export function NewComplaintPage() {
 
     setFieldErrors({});
     setBusy(true);
+    setBusyStage(tText("جارٍ التحقق من البيانات…"));
     setError("");
     try {
+      const citizenPayload = {
+        first_name: form.first_name.trim(),
+        last_name: form.last_name.trim(),
+        phone: form.phone,
+        national_id: form.national_id,
+      };
+      saveCitizenToSession(citizenPayload);
+
       let savedCitizen = citizenId;
       if (!savedCitizen) {
+        setBusyStage(tText("جارٍ حفظ بيانات المواطن…"));
         const person = await api<Citizen>("/citizens/", {
           method: "POST",
-          body: {
-            first_name: form.first_name.trim(),
-            last_name: form.last_name.trim(),
-            phone: form.phone,
-            national_id: form.national_id,
-          },
+          body: citizenPayload,
         });
         savedCitizen = person.id;
         setCitizenId(person.id);
       }
       if (idPhoto && savedCitizen && !idPhotoUploaded) {
+        setBusyStage(tText("جارٍ رفع صورة الهوية…"));
         try {
           await upload(
             `/citizens/${savedCitizen}/id-image/?directorate_id=${form.directorate_id}`,
@@ -211,6 +306,7 @@ export function NewComplaintPage() {
       }
       let savedComplaint = createdId;
       if (!savedComplaint) {
+        setBusyStage(tText("جارٍ إرسال الشكوى…"));
         const result = await api<Complaint>("/complaints/", {
           method: "POST",
           body: {
@@ -226,14 +322,18 @@ export function NewComplaintPage() {
         setCreatedId(result.id);
         setComplaint(result);
       }
-      for (const file of [...files]) {
-        await upload(`/complaints/${savedComplaint}/attachments/`, file);
-        setFiles((pending) => pending.filter((item) => item !== file));
+      if (files.length > 0) {
+        setBusyStage(tText("جارٍ رفع المرفقات…"));
+        for (const file of [...files]) {
+          await upload(`/complaints/${savedComplaint}/attachments/`, file);
+          setFiles((pending) => pending.filter((item) => item !== file));
+        }
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : tText("تعذر إكمال الطلب."));
     } finally {
       setBusy(false);
+      setBusyStage("");
     }
   }
 
@@ -278,7 +378,10 @@ export function NewComplaintPage() {
           <button
             className="btn secondary"
             type="button"
-            onClick={() => void navigator.clipboard?.writeText(complaint.tracking_code)}
+            onClick={() => {
+              void navigator.clipboard?.writeText(complaint.tracking_code);
+              setCodeSaved(true);
+            }}
           >
             <Clipboard size={16} />
             <UiText source="نسخ الرمز" />
@@ -286,7 +389,10 @@ export function NewComplaintPage() {
           <button
             className="btn secondary"
             type="button"
-            onClick={() => downloadTrackingCode(complaint.tracking_code)}
+            onClick={() => {
+              downloadTrackingCode(complaint.tracking_code);
+              setCodeSaved(true);
+            }}
           >
             <UiText source="تنزيل الرمز" />
           </button>
@@ -301,407 +407,489 @@ export function NewComplaintPage() {
         <Link className="btn secondary" to="/access">
           <UiText source="عرض شكاواي" />
         </Link>
+
+        <button className="btn secondary" type="button" onClick={startNewComplaint}>
+          <UiText source="تقديم شكوى جديدة" />
+        </button>
       </div>
     );
   }
 
   return (
-    <div className="panel" style={{ maxWidth: 820, margin: "auto" }} aria-disabled={busy}>
-      <span className="eyebrow">
-        <UiText source="خدمة المواطن / شكوى جديدة" />
-      </span>
-      <h1 style={{ color: "var(--brand-dark)", fontSize: 30 }}>
-        <UiText source="قدّم شكوى" />
-      </h1>
-      <p className="muted">
-        <UiText source="يُستخدم رقم الهوية للتحقق من الملكية. لا يظهر في العرض العام." />
-      </p>
-      <div className="stepper">
-        <div className={`step ${step === 1 ? "current" : ""}`}>
-          ١ · <UiText source="بيانات المواطن" />
-        </div>
-        <div className={`step ${step === 2 ? "current" : ""}`}>
-          ٢ · <UiText source="تفاصيل الشكوى" />
-        </div>
-      </div>
-      {error && (
-        <div className="status error" role="alert">
-          {error}
-        </div>
-      )}
-      {createdId && (
-        <div className="status info">
-          {tText("تم إنشاء الشكوى")}.{" "}
-          <b className="code" dir="ltr">
-            {complaint?.tracking_code}
-          </b>{" "}
-          {tText(
-            "المرفقات المتبقية محفوظة في هذه الصفحة؛ أعد المحاولة لإكمال الرفع دون إنشاء شكوى جديدة.",
-          )}
-        </div>
-      )}
-      {step === 1 ? (
-        <form
-          key="citizen-identity-step"
-          className="form-grid"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            const validationErrors = validateStep1();
-            if (Object.keys(validationErrors).length > 0) {
-              setFieldErrors(validationErrors);
-              setError(tText("يرجى تصحيح الحقول المحددة قبل المتابعة."));
-              return;
-            }
-            setFieldErrors({});
-            setError("");
-            setStep(2);
+    <>
+      {busy && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-live="assertive"
+          aria-label={tText("جارٍ إرسال الشكوى")}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 9999,
+            background: "rgba(15, 23, 42, 0.52)",
+            backdropFilter: "blur(3px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
           }}
-        
         >
-          <Field label="الاسم الأول">
-            <input
-              required
-              minLength={2}
-              maxLength={50}
-              pattern="[^0-9٠-٩]{2,50}"
-              className="field"
-              aria-invalid={!!fieldErrors.first_name}
-              value={form.first_name}
-              onChange={(event) => set("first_name", event.target.value)}
-            />
-            {fieldErrors.first_name && (
-              <p
-                className="muted"
-                role="alert"
-                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
-              >
-                {fieldErrors.first_name}
-              </p>
-            )}
-          </Field>
-          <Field label="اسم العائلة">
-            <input
-              required
-              minLength={2}
-              maxLength={50}
-              pattern="[^0-9٠-٩]{2,50}"
-              className="field"
-              aria-invalid={!!fieldErrors.last_name}
-              value={form.last_name}
-              onChange={(event) => set("last_name", event.target.value)}
-            />
-            {fieldErrors.last_name && (
-              <p
-                className="muted"
-                role="alert"
-                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
-              >
-                {fieldErrors.last_name}
-              </p>
-            )}
-          </Field>
-          <Field label="رقم الهاتف">
-            <input
-              required
-              type="tel"
-              inputMode="numeric"
-              minLength={10}
-              maxLength={10}
-              pattern="09[0-9]{8}"
-              title={tText("يجب أن يتكون رقم الهاتف من 10 أرقام")}
-              placeholder="09********"
-              className="field"
-              dir="ltr"
-              aria-invalid={!!fieldErrors.phone}
-              value={form.phone}
-              onChange={(event) => set("phone", event.target.value.replace(/\D/g, ""))}
-            />
-            {fieldErrors.phone && (
-              <p
-                className="muted"
-                role="alert"
-                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
-              >
-                {fieldErrors.phone}
-              </p>
-            )}
-          </Field>
-          <Field label="الرقم الوطني">
-            <input
-              required
-              inputMode="numeric"
-              minLength={11}
-              maxLength={11}
-              pattern="[0-9]{11}"
-              placeholder="00000000000"
-              title={tText("يجب أن يتكون الرقم الوطني من 11 رقمًا")}
-              className="field"
-              dir="ltr"
-              aria-invalid={!!fieldErrors.national_id}
-              value={form.national_id}
-              onChange={(event) => set("national_id", event.target.value.replace(/\D/g, ""))}
-            />
-            {fieldErrors.national_id && (
-              <p
-                className="muted"
-                role="alert"
-                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
-              >
-                {fieldErrors.national_id}
-              </p>
-            )}
-          </Field>
-          <Field label="صورة الهوية (مطلوبة)" full>
-            <input
-              required={!idPhoto && !idPhotoUploaded}
-              type="file"
-              accept="image/*"
-              className="field"
-              aria-invalid={!!fieldErrors.id_photo}
-              onChange={(event) => {
-                const selected = event.target.files?.[0];
-                if (!selected) return;
-                setIdPhoto(selected);
-                setIdPhotoUploaded(false);
-                clearFieldError("id_photo");
+          <div
+            className="panel"
+            style={{
+              maxWidth: 380,
+              width: "100%",
+              textAlign: "center",
+              padding: "28px 24px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 12,
+              boxShadow: "0 20px 50px rgba(0, 0, 0, 0.25)",
+            }}
+          >
+            <Loader2
+              size={36}
+              style={{
+                color: "var(--brand-dark, #1f4e5f)",
+                animation: "spin 0.9s linear infinite",
               }}
-              ref={idPhotoInputRef}
             />
-            {fieldErrors.id_photo && (
-              <p
-                className="muted"
-                role="alert"
-                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
-              >
-                {fieldErrors.id_photo}
-              </p>
+            <h2 style={{ margin: 0, fontSize: 20, color: "var(--brand-dark, #1f4e5f)" }}>
+              {busyStage || tText("جارٍ إرسال الشكوى…")}
+            </h2>
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+              {tText("يرجى الانتظار وعدم إغلاق الصفحة أو تعديل البيانات حتى اكتمال الإرسال.")}
+            </p>
+          </div>
+          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+        </div>
+      )}
+
+      <div
+        className="panel"
+        style={{ maxWidth: 820, margin: "auto" }}
+        aria-busy={busy}
+        aria-disabled={busy}
+      >
+        <span className="eyebrow">
+          <UiText source="خدمة المواطن / شكوى جديدة" />
+        </span>
+        <h1 style={{ color: "var(--brand-dark)", fontSize: 30 }}>
+          <UiText source="قدّم شكوى" />
+        </h1>
+        <p className="muted">
+          <UiText source="يُستخدم رقم الهوية للتحقق من الملكية. لا يظهر في العرض العام." />
+        </p>
+        <div className="stepper">
+          <div className={`step ${step === 1 ? "current" : ""}`}>
+            ١ · <UiText source="بيانات المواطن" />
+          </div>
+          <div className={`step ${step === 2 ? "current" : ""}`}>
+            ٢ · <UiText source="تفاصيل الشكوى" />
+          </div>
+        </div>
+        {error && (
+          <div className="status error" role="alert">
+            {error}
+          </div>
+        )}
+        {createdId && (
+          <div className="status info">
+            {tText("تم إنشاء الشكوى")}.{" "}
+            <b className="code" dir="ltr">
+              {complaint?.tracking_code}
+            </b>{" "}
+            {tText(
+              "المرفقات المتبقية محفوظة في هذه الصفحة؛ أعد المحاولة لإكمال الرفع دون إنشاء شكوى جديدة.",
             )}
-            {idPhoto && (
-              <div className="row" style={{ marginTop: 8 }}>
-                <span className="muted" dir="auto">
-                  {tText("الصورة المحددة")}: {idPhoto.name}
-                </span>
-                <button
-                  type="button"
-                  className="btn secondary"
-                  onClick={() => {
-                    setIdPhoto(null);
+          </div>
+        )}
+        {step === 1 ? (
+          <form
+            key="citizen-identity-step"
+            className="form-grid"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              const validationErrors = validateStep1();
+              if (Object.keys(validationErrors).length > 0) {
+                setFieldErrors(validationErrors);
+                setError(tText("يرجى تصحيح الحقول المحددة قبل المتابعة."));
+                return;
+              }
+              saveCitizenToSession({
+                first_name: form.first_name.trim(),
+                last_name: form.last_name.trim(),
+                phone: form.phone,
+                national_id: form.national_id,
+              });
+              setFieldErrors({});
+              setError("");
+              setStep(2);
+            }}
+          >
+            <fieldset
+              disabled={busy}
+              style={{ display: "contents", border: 0, padding: 0, margin: 0 }}
+            >
+              <Field label="الاسم الأول">
+                <input
+                  required
+                  minLength={2}
+                  maxLength={50}
+                  pattern="[^0-9٠-٩]{2,50}"
+                  className="field"
+                  aria-invalid={!!fieldErrors.first_name}
+                  value={form.first_name}
+                  onChange={(event) => set("first_name", event.target.value)}
+                />
+                {fieldErrors.first_name && (
+                  <p
+                    className="muted"
+                    role="alert"
+                    style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+                  >
+                    {fieldErrors.first_name}
+                  </p>
+                )}
+              </Field>
+              <Field label="اسم العائلة">
+                <input
+                  required
+                  minLength={2}
+                  maxLength={50}
+                  pattern="[^0-9٠-٩]{2,50}"
+                  className="field"
+                  aria-invalid={!!fieldErrors.last_name}
+                  value={form.last_name}
+                  onChange={(event) => set("last_name", event.target.value)}
+                />
+                {fieldErrors.last_name && (
+                  <p
+                    className="muted"
+                    role="alert"
+                    style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+                  >
+                    {fieldErrors.last_name}
+                  </p>
+                )}
+              </Field>
+              <Field label="رقم الهاتف">
+                <input
+                  required
+                  type="tel"
+                  inputMode="numeric"
+                  minLength={10}
+                  maxLength={10}
+                  pattern="09[0-9]{8}"
+                  title={tText("يجب أن يتكون رقم الهاتف من 10 أرقام")}
+                  placeholder="09********"
+                  className="field"
+                  dir="ltr"
+                  aria-invalid={!!fieldErrors.phone}
+                  value={form.phone}
+                  onChange={(event) => set("phone", event.target.value.replace(/\D/g, ""))}
+                />
+                {fieldErrors.phone && (
+                  <p
+                    className="muted"
+                    role="alert"
+                    style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+                  >
+                    {fieldErrors.phone}
+                  </p>
+                )}
+              </Field>
+              <Field label="الرقم الوطني">
+                <input
+                  required
+                  inputMode="numeric"
+                  minLength={11}
+                  maxLength={11}
+                  pattern="[0-9]{11}"
+                  placeholder="00000000000"
+                  title={tText("يجب أن يتكون الرقم الوطني من 11 رقمًا")}
+                  className="field"
+                  dir="ltr"
+                  aria-invalid={!!fieldErrors.national_id}
+                  value={form.national_id}
+                  onChange={(event) => set("national_id", event.target.value.replace(/\D/g, ""))}
+                />
+                {fieldErrors.national_id && (
+                  <p
+                    className="muted"
+                    role="alert"
+                    style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+                  >
+                    {fieldErrors.national_id}
+                  </p>
+                )}
+              </Field>
+              <Field label="صورة الهوية (مطلوبة)" full>
+                <input
+                  required={!idPhoto && !idPhotoUploaded}
+                  type="file"
+                  accept="image/*"
+                  className="field"
+                  aria-invalid={!!fieldErrors.id_photo}
+                  onChange={(event) => {
+                    const selected = event.target.files?.[0];
+                    if (!selected) return;
+                    setIdPhoto(selected);
                     setIdPhotoUploaded(false);
                     clearFieldError("id_photo");
                   }}
-                >
-                  <UiText source="إزالة" />
-                </button>
-              </div>
-            )}
-            <p className="muted" style={{ marginTop: 6 }}>
-              <UiText source="يجب أن تكون صورة واضحة من الوجه الأمامي للبطاقة الشخصية بحيث تظهر الحواف الأربعة للبطاقة كاملة." />
-            </p>
-          </Field>
-          <div className="form-field full row">
-            <button className="btn" type="submit">
-              <UiText source="متابعة التفاصيل" /> <ArrowLeft size={16} />
-            </button>
-          </div>
-        </form>
-      ) : (
-        <form
-          key="complaint-details-step"
-          className="form-grid"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void send();
-          }}
-        >
-          <Field label="عنوان الشكوى">
-            <input
-              required
-              minLength={5}
-              className="field"
-              aria-invalid={!!fieldErrors.title}
-              value={form.title}
-              onChange={(event) => set("title", event.target.value)}
-            />
-            {fieldErrors.title && (
-              <p
-                className="muted"
-                role="alert"
-                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
-              >
-                {fieldErrors.title}
-              </p>
-            )}
-          </Field>
-          <Field label="الجهة">
-            <select
-              className="field"
-              required
-              aria-invalid={!!fieldErrors.directorate_id}
-              value={form.directorate_id}
-              onChange={(event) => {
-                const next = event.target.value;
-                set("directorate_id", next);
-                set("complaint_type_id", "");
-                setBrandAuthority(next);
-              }}
-            >
-              <option value="">
-                <UiText source="اختر جهة" />
-              </option>
-              {directorates.data?.map((directorate) => (
-                <option key={directorate.id} value={directorate.id}>
-                  {directorate.hierarchy_path ?? directorate.name}
-                </option>
-              ))}
-            </select>
-            {fieldErrors.directorate_id && (
-              <p
-                className="muted"
-                role="alert"
-                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
-              >
-                {fieldErrors.directorate_id}
-              </p>
-            )}
-            {directorates.error && (
-              <CitizenLoadError
-                message={tText("تعذر تحميل الجهات.")}
-                onRetry={() => void directorates.refetch()}
-              />
-            )}
-          </Field>
-          <Field label="نوع الشكوى" full>
-            <select
-              className="field"
-              required
-              aria-invalid={!!fieldErrors.complaint_type_id}
-              value={form.complaint_type_id}
-              disabled={complaintTypes.isLoading || !!complaintTypes.error}
-              onChange={(event) => set("complaint_type_id", event.target.value)}
-            >
-              <option value="">{tText("اختر نوع الشكوى")}</option>
-              {complaintTypes.data?.map((type) => (
-                <option key={type.id} value={type.id}>
-                  {type.name}
-                </option>
-              ))}
-            </select>
-            {fieldErrors.complaint_type_id && (
-              <p
-                className="muted"
-                role="alert"
-                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
-              >
-                {fieldErrors.complaint_type_id}
-              </p>
-            )}
-            {complaintTypes.isLoading && <p className="muted">{tText("جارٍ تحميل الأنواع…")}</p>}
-            {complaintTypes.error && (
-              <CitizenLoadError
-                message={tText("تعذر تحميل أنواع الشكاوى.")}
-                onRetry={() => void complaintTypes.refetch()}
-              />
-            )}
-            {(() => {
-              const selected = complaintTypes.data?.find(
-                (type) => String(type.id) === form.complaint_type_id,
-              );
-              if (!selected) return null;
-              return (
-                <div className="status info" style={{ marginTop: 10 }}>
-                  {selected.description && <p>{selected.description}</p>}
-                  <b>{tText("المدة التقديرية")}: </b>
-                  {selected.is_system
-                    ? tText("لا توجد مهلة تقديرية لهذا النوع.")
-                    : selected.sla_duration_minutes
-                      ? formatDuration(selected.sla_duration_minutes, lang)
-                      : tText("لم تُحدد المدة لهذا النوع بعد.")}
-                  {!selected.is_system && selected.sla_duration_minutes && (
-                    <small className="muted" style={{ display: "block" }}>
-                      {tText("مدة متواصلة من وقت تقديم الشكوى، وليست أيام دوام.")}
-                    </small>
-                  )}
-                </div>
-              );
-            })()}
-          </Field>
-          <Field label="التفاصيل" full>
-            <textarea
-              required
-              minLength={10}
-              rows={5}
-              className="field"
-              aria-invalid={!!fieldErrors.details}
-              value={form.details}
-              onChange={(event) => set("details", event.target.value)}
-            />
-            <small className="muted" style={{ display: "block", marginTop: 4 }}>
-              {form.details.trim().length} / 10
-            </small>
-            {fieldErrors.details && (
-              <p
-                className="muted"
-                role="alert"
-                style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
-              >
-                {fieldErrors.details}
-              </p>
-            )}
-          </Field>
-          <Field label="مرفقات اختيارية" full>
-            <input
-              type="file"
-              multiple
-              className="field"
-              onChange={(event) => {
-                addFiles(event.target.files);
-                event.target.value = "";
-              }}
-            />
-          </Field>
-          <div className="form-field full">
-            <p className="muted">
-              <UiText source="مرفقات الشكوى منفصلة عن صورة الهوية." />
-            </p>
-            {files.length > 0 && (
-              <ul className="file-selection-list" aria-label={tText("مرفقات الشكوى المحددة")}>
-                {files.map((file, index) => (
-                  <li key={`${file.name}-${file.lastModified}-${index}`}>
-                    <span dir="auto">{file.name}</span>
+                  ref={idPhotoInputRef}
+                />
+                {fieldErrors.id_photo && (
+                  <p
+                    className="muted"
+                    role="alert"
+                    style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+                  >
+                    {fieldErrors.id_photo}
+                  </p>
+                )}
+                {idPhoto && (
+                  <div className="row" style={{ marginTop: 8 }}>
+                    <span className="muted" dir="auto">
+                      {tText("الصورة المحددة")}: {idPhoto.name}
+                    </span>
                     <button
                       type="button"
                       className="btn secondary"
-                      aria-label={`${tText("إزالة مرفق")} ${file.name}`}
-                      onClick={() => setFiles((selected) => selected.filter((_, i) => i !== index))}
+                      onClick={() => {
+                        setIdPhoto(null);
+                        setIdPhotoUploaded(false);
+                        clearFieldError("id_photo");
+                      }}
                     >
                       <UiText source="إزالة" />
                     </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <label className="form-field full status info">
-            <input
-              type="checkbox"
-              checked={form.is_public}
-              onChange={(event) => set("is_public", event.target.checked)}
-            />{" "}
-            {tText("نشر نص الشكوى اختياريًا. لا تدرج بيانات تعريفية؛ الهوية والمرفقات لا تُنشر.")}
-          </label>
-          <div className="form-field full row">
-            <button type="button" className="btn secondary" onClick={() => setStep(1)}>
-              <UiText source="السابق" />
-            </button>
-            <button disabled={busy} className="btn" type="submit">
-              {busy ? <UiText source="جارٍ الإرسال…" /> : <UiText source="إرسال الشكوى" />}{" "}
-              <Upload size={16} />
-            </button>
-          </div>
-        </form>
-      )}
-    </div>
+                  </div>
+                )}
+                <p className="muted" style={{ marginTop: 6 }}>
+                  <UiText source="يجب أن تكون صورة واضحة من الوجه الأمامي للبطاقة الشخصية بحيث تظهر الحواف الأربعة للبطاقة كاملة." />
+                </p>
+              </Field>
+              <div className="form-field full row">
+                <button className="btn" type="submit">
+                  <UiText source="متابعة التفاصيل" /> <ArrowLeft size={16} />
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        ) : (
+          <form
+            key="complaint-details-step"
+            className="form-grid"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send();
+            }}
+          >
+            <fieldset
+              disabled={busy}
+              style={{ display: "contents", border: 0, padding: 0, margin: 0 }}
+            >
+              <Field label="عنوان الشكوى">
+                <input
+                  required
+                  minLength={5}
+                  className="field"
+                  aria-invalid={!!fieldErrors.title}
+                  value={form.title}
+                  onChange={(event) => set("title", event.target.value)}
+                />
+                {fieldErrors.title && (
+                  <p
+                    className="muted"
+                    role="alert"
+                    style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+                  >
+                    {fieldErrors.title}
+                  </p>
+                )}
+              </Field>
+              <Field label="الجهة">
+                <select
+                  className="field"
+                  required
+                  aria-invalid={!!fieldErrors.directorate_id}
+                  value={form.directorate_id}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    set("directorate_id", next);
+                    set("complaint_type_id", "");
+                    setBrandAuthority(next);
+                  }}
+                >
+                  <option value="">
+                    <UiText source="اختر جهة" />
+                  </option>
+                  {directorates.data?.map((directorate) => (
+                    <option key={directorate.id} value={directorate.id}>
+                      {directorate.hierarchy_path ?? directorate.name}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.directorate_id && (
+                  <p
+                    className="muted"
+                    role="alert"
+                    style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+                  >
+                    {fieldErrors.directorate_id}
+                  </p>
+                )}
+                {directorates.error && (
+                  <CitizenLoadError
+                    message={tText("تعذر تحميل الجهات.")}
+                    onRetry={() => void directorates.refetch()}
+                  />
+                )}
+              </Field>
+              <Field label="نوع الشكوى" full>
+                <select
+                  className="field"
+                  required
+                  aria-invalid={!!fieldErrors.complaint_type_id}
+                  value={form.complaint_type_id}
+                  disabled={complaintTypes.isLoading || !!complaintTypes.error}
+                  onChange={(event) => set("complaint_type_id", event.target.value)}
+                >
+                  <option value="">{tText("اختر نوع الشكوى")}</option>
+                  {complaintTypes.data?.map((type) => (
+                    <option key={type.id} value={type.id}>
+                      {type.name}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.complaint_type_id && (
+                  <p
+                    className="muted"
+                    role="alert"
+                    style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+                  >
+                    {fieldErrors.complaint_type_id}
+                  </p>
+                )}
+                {complaintTypes.isLoading && (
+                  <p className="muted">{tText("جارٍ تحميل الأنواع…")}</p>
+                )}
+                {complaintTypes.error && (
+                  <CitizenLoadError
+                    message={tText("تعذر تحميل أنواع الشكاوى.")}
+                    onRetry={() => void complaintTypes.refetch()}
+                  />
+                )}
+                {(() => {
+                  const selected = complaintTypes.data?.find(
+                    (type) => String(type.id) === form.complaint_type_id,
+                  );
+                  if (!selected) return null;
+                  return (
+                    <div className="status info" style={{ marginTop: 10 }}>
+                      {selected.description && <p>{selected.description}</p>}
+                      <b>{tText("المدة التقديرية")}: </b>
+                      {selected.is_system
+                        ? tText("لا توجد مهلة تقديرية لهذا النوع.")
+                        : selected.sla_duration_minutes
+                          ? formatDuration(selected.sla_duration_minutes, lang)
+                          : tText("لم تُحدد المدة لهذا النوع بعد.")}
+                      {!selected.is_system && selected.sla_duration_minutes && (
+                        <small className="muted" style={{ display: "block" }}>
+                          {tText("مدة متواصلة من وقت تقديم الشكوى، وليست أيام دوام.")}
+                        </small>
+                      )}
+                    </div>
+                  );
+                })()}
+              </Field>
+              <Field label="التفاصيل" full>
+                <textarea
+                  required
+                  minLength={10}
+                  rows={5}
+                  className="field"
+                  aria-invalid={!!fieldErrors.details}
+                  value={form.details}
+                  onChange={(event) => set("details", event.target.value)}
+                />
+                <small className="muted" style={{ display: "block", marginTop: 4 }}>
+                  {form.details.trim().length} / 10
+                </small>
+                {fieldErrors.details && (
+                  <p
+                    className="muted"
+                    role="alert"
+                    style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+                  >
+                    {fieldErrors.details}
+                  </p>
+                )}
+              </Field>
+              <Field label="مرفقات اختيارية" full>
+                <input
+                  type="file"
+                  multiple
+                  className="field"
+                  onChange={(event) => {
+                    addFiles(event.target.files);
+                    event.target.value = "";
+                  }}
+                />
+              </Field>
+              <div className="form-field full">
+                <p className="muted">
+                  <UiText source="مرفقات الشكوى منفصلة عن صورة الهوية." />
+                </p>
+                {files.length > 0 && (
+                  <ul className="file-selection-list" aria-label={tText("مرفقات الشكوى المحددة")}>
+                    {files.map((file, index) => (
+                      <li key={`${file.name}-${file.lastModified}-${index}`}>
+                        <span dir="auto">{file.name}</span>
+                        <button
+                          type="button"
+                          className="btn secondary"
+                          aria-label={`${tText("إزالة مرفق")} ${file.name}`}
+                          onClick={() =>
+                            setFiles((selected) => selected.filter((_, i) => i !== index))
+                          }
+                        >
+                          <UiText source="إزالة" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <label className="form-field full status info">
+                <input
+                  type="checkbox"
+                  checked={form.is_public}
+                  onChange={(event) => set("is_public", event.target.checked)}
+                />{" "}
+                {tText(
+                  "نشر نص الشكوى اختياريًا. لا تدرج بيانات تعريفية؛ الهوية والمرفقات لا تُنشر.",
+                )}
+              </label>
+              <div className="form-field full row">
+                <button type="button" className="btn secondary" onClick={() => setStep(1)}>
+                  <UiText source="السابق" />
+                </button>
+                <button disabled={busy} className="btn" type="submit">
+                  {busy ? <UiText source="جارٍ الإرسال…" /> : <UiText source="إرسال الشكوى" />}{" "}
+                  <Upload size={16} />
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        )}
+      </div>
+    </>
   );
 }

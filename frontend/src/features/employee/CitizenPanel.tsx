@@ -6,6 +6,7 @@ import { api, authenticatedFetch } from "../../shared/api/client";
 import type { Complaint } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
 import { complaintStatusLabel } from "./permissions";
+import { useConfirm } from "@/shared/ui/ConfirmDialog";
 
 type Applicant = { first_name: string; last_name: string; phone: string; national_id: string };
 type StaffComplaint = Complaint & {
@@ -64,6 +65,7 @@ export function CitizenPanel({
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const { confirm } = useConfirm();
   const [othersOpen, setOthersOpen] = useState(true);
   const [showAllOthers, setShowAllOthers] = useState(false);
   const { identity_file_url: photo, identity_verified_at: verifiedAt } =
@@ -83,7 +85,11 @@ export function CitizenPanel({
   const visibleOthers = showAllOthers ? others : others.slice(0, VISIBLE_LIMIT);
 
   async function verify() {
-    if (!window.confirm(tText("هل الاسم والرقم الوطني على الصورة مطابقان؟"))) return;
+    const ok = await confirm({
+      title: lang === "en" ? "Verify identity" : "تأكيد الهوية",
+      message: tText("هل الاسم والرقم الوطني على الصورة مطابقان؟"),
+    });
+    if (!ok) return;
     setBusy(true);
     setError("");
     try {
@@ -95,7 +101,6 @@ export function CitizenPanel({
       setBusy(false);
     }
   }
-
   const rows: [string, string][] = [
     ["الاسم", `${applicant.first_name} ${applicant.last_name}`],
     ["الرقم الوطني", applicant.national_id],

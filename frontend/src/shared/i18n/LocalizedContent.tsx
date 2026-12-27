@@ -905,6 +905,28 @@ export const english: Record<string, string> = {
   الذهبي: "Gold",
   الخلفية: "Background",
   البطاقات: "Cards",
+
+  "جارٍ التحقق من البيانات…": "Validating details…",
+  "جارٍ حفظ بيانات المواطن…": "Saving citizen details…",
+  "جارٍ رفع صورة الهوية…": "Uploading ID photo…",
+  "جارٍ رفع المرفقات…": "Uploading attachments…",
+  "جارٍ إرسال الشكوى": "Submitting complaint",
+  "جارٍ إرسال الشكوى…": "Submitting complaint…",
+  "يرجى الانتظار وعدم إغلاق الصفحة أو تعديل البيانات حتى اكتمال الإرسال.":
+    "Please wait and do not close the page or edit fields until submission completes.",
+  "هل أنت متأكد من حفظ رمز المتابعة؟ بعد الانتقال لن يظهر الرمز هنا مرة أخرى.":
+    "Are you sure you saved your tracking code? It will not be shown here again after leaving.",
+  "تقديم شكوى جديدة": "Submit a new complaint",
+  طي: "Collapse",
+  "عرض الكل": "Show all",
+  "عرض أقل": "Show less",
+  الملاحظات: "Notes",
+  "سجل التغييرات": "Change history",
+  "لا توجد تغييرات مسجّلة بعد.": "No changes recorded yet.",
+  "لا توجد ملاحظات مسجلة.": "No notes recorded.",
+  "ملاحظات وإشعارات المواطن": "Notes and citizen notifications",
+  "التحديثات والملاحظات": "Updates and notes",
+
   "خلفية القائمة": "Sidebar background",
   "حجم الرفع حسب فئة الملف": "Upload size by file category",
   "حد واحد لكل فئة: صور، صوت، فيديو، ومستندات بصيغ آمنة شائعة. الحد الأعلى للنظام 10 ميغابايت.":
