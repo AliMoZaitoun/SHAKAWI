@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { api, ApiError } from "../../shared/api/client";
@@ -69,6 +69,26 @@ export function TrackPage() {
   );
 }
 
+function formatElapsed(createdAt?: string | null, resolvedAt?: string | null, lang = "ar") {
+  if (!createdAt || !resolvedAt) return "";
+  const start = new Date(createdAt).getTime();
+  const end = new Date(resolvedAt).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end)) return "";
+
+  const diffMs = Math.max(0, end - start);
+  const days = Math.floor(diffMs / 86_400_000);
+  const hours = Math.floor((diffMs % 86_400_000) / 3_600_000);
+
+  if (days === 0) {
+    if (hours <= 1) return lang === "en" ? "Less than 1 hour" : "أقل من ساعة";
+    return lang === "en" ? `${hours} hours` : `${hours} ساعات`;
+  }
+  if (days === 1) return lang === "en" ? "1 day" : "يوم واحد";
+  if (days === 2) return lang === "en" ? "2 days" : "يومان";
+  if (days <= 10) return lang === "en" ? `${days} days` : `${days} أيام`;
+  return lang === "en" ? `${days} days` : `${days} يومًا`;
+}
+
 function TrackCard({ complaint }: { complaint: Complaint }) {
   const { lang, tText } = useI18n();
   const [reply, setReply] = useState("");
@@ -82,6 +102,33 @@ function TrackCard({ complaint }: { complaint: Complaint }) {
     enabled: false,
     retry: false,
   });
+
+  const visibleNotes = useMemo(() => {
+    return (complaint.notes ?? []).filter((note) => {
+      if (note.is_internal) return false;
+      const audience = (note as { audience?: string }).audience;
+      if (!audience) return true;
+      return audience === "private" || audience === "public";
+    });
+  }, [complaint.notes]);
+
+  const resolvedInfo = useMemo(() => {
+    if (complaint.status !== "RESOLVED" && !complaint.resolution_report) return null;
+
+    const c = complaint as Complaint & {
+      resolved_at?: string | null;
+      updated_at?: string | null;
+    };
+    const resolvedAtStr =
+      complaint.status === "RESOLVED" ? (c.resolved_at ?? c.updated_at ?? null) : null;
+    const dateText =
+      resolvedAtStr && !Number.isNaN(new Date(resolvedAtStr).getTime())
+        ? new Date(resolvedAtStr).toLocaleString(lang)
+        : "";
+    const durationText = formatElapsed(complaint.created_at, resolvedAtStr, lang);
+
+    return { dateText, durationText };
+  }, [complaint, lang]);
 
   async function sendReply(event: React.FormEvent<HTMLFormElement>, requestId: number) {
     event.preventDefault();
@@ -163,26 +210,89 @@ function TrackCard({ complaint }: { complaint: Complaint }) {
           <span style={{ width: `${complaint.progress}%` }} />
         </div>
       </div>
-      {complaint.resolution_report && (
-        <div className="status success">
-          <b>{tText("تقرير المعالجة")}</b>
-          <br />
-          {complaint.resolution_report}
+
+      {resolvedInfo && (
+        <div
+          className="status success"
+          role="status"
+          style={{
+            marginTop: 16,
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+          }}
+        >
+          <div
+            className="row"
+            style={{
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 8,
+            }}
+          >
+            <b>{lang === "en" ? "Resolution Summary" : "ملخص المعالجة"}</b>
+            {resolvedInfo.durationText && (
+              <span className="badge">
+                {lang === "en" ? "Duration:" : "المدة المستغرقة:"} {resolvedInfo.durationText}
+              </span>
+            )}
+          </div>
+          {resolvedInfo.dateText && (
+            <small>
+              {lang === "en" ? "Resolved on:" : "تاريخ الحل:"} {resolvedInfo.dateText}
+            </small>
+          )}
+          {complaint.resolution_report && (
+            <div style={{ marginTop: 4 }}>
+              <b style={{ display: "block", marginBottom: 4 }}>{tText("تقرير المعالجة")}</b>
+              <p style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.7 }}>
+                {complaint.resolution_report}
+              </p>
+            </div>
+          )}
         </div>
       )}
-      {complaint.notes?.length > 0 && (
-        <div>
-          <h3>{tText("التحديثات")}</h3>
-          {complaint.notes
-            .filter((note) => !note.is_internal)
-            .map((note) => (
-              <div className="status info" key={note.id}>
-                {note.note}
-                <small className="muted"> · {new Date(note.created_at).toLocaleString(lang)}</small>
-              </div>
-            ))}
+
+      {visibleNotes.length > 0 && (
+        <div style={{ marginTop: 20 }}>
+          <h3>
+            {tText("التحديثات والملاحظات")} ({visibleNotes.length})
+          </h3>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {visibleNotes.map((note) => {
+              const audience = (note as { audience?: string }).audience;
+              const audienceLabel =
+                audience === "public"
+                  ? lang === "en"
+                    ? "Public"
+                    : "عامة"
+                  : audience === "private"
+                    ? lang === "en"
+                      ? "For you"
+                      : "موجّهة لك"
+                    : "";
+
+              return (
+                <article
+                  className="status info"
+                  key={note.id}
+                  style={{ margin: 0, display: "flex", flexDirection: "column", gap: 6 }}
+                >
+                  <p style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{note.note}</p>
+                  <div className="row" style={{ alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    {audienceLabel && <span className="badge">{audienceLabel}</span>}
+                    <small className="muted">
+                      {new Date(note.created_at).toLocaleString(lang)}
+                    </small>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </div>
       )}
+
       <div className="panel" style={{ marginTop: 18, background: "#fafbf8" }}>
         <h3>
           <UiText source="استكمال الأدلة" />
