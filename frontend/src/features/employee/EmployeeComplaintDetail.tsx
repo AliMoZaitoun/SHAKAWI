@@ -136,6 +136,60 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
   const showResolution = status === "RESOLVED" || progress === 100;
 
   const historyItems = Array.isArray(history.data) ? history.data : (history.data?.items ?? []);
+
+  const resolvedInfo = useMemo(() => {
+    if (complaint.status !== "RESOLVED") return null;
+
+    const c = complaint as Complaint & {
+      resolved_at?: string | null;
+      updated_at?: string | null;
+      created_at?: string | null;
+    };
+
+    // يفضّل resolved_at لو موجود، وإلا آخر حدث في السجل، وإلا updated_at
+    const resolvedFromHistory = [...historyItems]
+      .reverse()
+      .find((ev) => /RESOLVED|تمت المعالجة|محلول/i.test(ev.event))?.created_at;
+
+    const resolvedAtStr = c.resolved_at ?? resolvedFromHistory ?? c.updated_at;
+    if (!resolvedAtStr) return null;
+
+    const resolvedDate = new Date(resolvedAtStr);
+    const createdDate = c.created_at ? new Date(c.created_at) : null;
+    if (Number.isNaN(resolvedDate.getTime())) return null;
+
+    let durationText = "";
+    if (createdDate && !Number.isNaN(createdDate.getTime())) {
+      const diffMs = Math.max(0, resolvedDate.getTime() - createdDate.getTime());
+      const days = Math.floor(diffMs / 86_400_000);
+      const hours = Math.floor((diffMs % 86_400_000) / 3_600_000);
+
+      if (days === 0) {
+        durationText =
+          hours <= 1
+            ? lang === "en"
+              ? "Less than 1 hour"
+              : "أقل من ساعة"
+            : lang === "en"
+              ? `${hours} hours`
+              : `${hours} ساعات`;
+      } else if (days === 1) {
+        durationText = lang === "en" ? "1 day" : "يوم واحد";
+      } else if (days === 2) {
+        durationText = lang === "en" ? "2 days" : "يومان";
+      } else if (days <= 10) {
+        durationText = lang === "en" ? `${days} days` : `${days} أيام`;
+      } else {
+        durationText = lang === "en" ? `${days} days` : `${days} يومًا`;
+      }
+    }
+
+    return {
+      dateText: resolvedDate.toLocaleString(lang),
+      durationText,
+    };
+  }, [complaint, historyItems, lang]);
+
   const visibleHistory = showAllHistory
     ? historyItems
     : historyItems.slice(0, HISTORY_VISIBLE_LIMIT);
@@ -247,6 +301,32 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
               <span className="badge">{complaint.is_public ? "عامة" : "خاصة"}</span>
               {archived && <span className="badge">مؤرشفة</span>}
             </div>
+
+            {resolvedInfo && (
+              <div
+                className="status success"
+                role="status"
+                style={{
+                  marginTop: 12,
+                  display: "flex",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 8,
+                }}
+              >
+                <span>
+                  <strong>{lang === "en" ? "Resolved on:" : "تمت المعالجة في:"}</strong>{" "}
+                  {resolvedInfo.dateText}
+                </span>
+                {resolvedInfo.durationText && (
+                  <span className="badge">
+                    {lang === "en" ? "Duration:" : "المدة المستغرقة:"} {resolvedInfo.durationText}
+                  </span>
+                )}
+              </div>
+            )}
+
             {complaint.citizen?.identity_check && (
               <div
                 className={`status ${complaint.citizen.identity_check.status === "verified" ? "success" : ["disabled", "unchecked"].includes(complaint.citizen.identity_check.status) ? "info" : "error"}`}
