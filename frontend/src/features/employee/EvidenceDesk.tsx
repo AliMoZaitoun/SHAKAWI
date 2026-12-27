@@ -129,7 +129,7 @@ export function EvidenceDesk({ complaint, session }: Props) {
               <p>{reply.text}</p>
               <span className="muted">{new Date(reply.created_at).toLocaleString("ar")}</span>
               <div className="row">
-                {reply.attachments.map((file) => (
+                {reply.attachments.map((file) =>
                   file.is_available === false || !file.file_url ? (
                     <span className="badge" key={file.id}>
                       {tText("حُذف المحتوى وفق سياسة الاحتفاظ")}
@@ -144,8 +144,8 @@ export function EvidenceDesk({ complaint, session }: Props) {
                     >
                       {file.name ?? tText("فتح ملف مرفق")}
                     </a>
-                  )
-                ))}
+                  ),
+                )}
               </div>
             </div>
           ))}
@@ -190,7 +190,7 @@ export function ComplaintToolsPage() {
             <h1>{complaint.data.title}</h1>
             <EvidenceDesk complaint={complaint.data} session={session.data} />
           </div>
-          <PublicReview complaint={complaint.data} session={session.data} />
+          {/* <PublicReview complaint={complaint.data} session={session.data} /> */}
         </div>
       )}
     </StaffGate>
