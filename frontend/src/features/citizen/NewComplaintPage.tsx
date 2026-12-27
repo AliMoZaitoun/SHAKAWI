@@ -306,7 +306,7 @@ export function NewComplaintPage() {
   }
 
   return (
-    <div className="panel" style={{ maxWidth: 820, margin: "auto" }}>
+    <div className="panel" style={{ maxWidth: 820, margin: "auto" }} aria-disabled={busy}>
       <span className="eyebrow">
         <UiText source="خدمة المواطن / شكوى جديدة" />
       </span>
@@ -357,6 +357,7 @@ export function NewComplaintPage() {
             setError("");
             setStep(2);
           }}
+        
         >
           <Field label="الاسم الأول">
             <input
@@ -409,6 +410,7 @@ export function NewComplaintPage() {
               maxLength={10}
               pattern="09[0-9]{8}"
               title={tText("يجب أن يتكون رقم الهاتف من 10 أرقام")}
+              placeholder="09********"
               className="field"
               dir="ltr"
               aria-invalid={!!fieldErrors.phone}
@@ -432,6 +434,7 @@ export function NewComplaintPage() {
               minLength={11}
               maxLength={11}
               pattern="[0-9]{11}"
+              placeholder="00000000000"
               title={tText("يجب أن يتكون الرقم الوطني من 11 رقمًا")}
               className="field"
               dir="ltr"

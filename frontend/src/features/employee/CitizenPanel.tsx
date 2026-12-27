@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { api, authenticatedFetch } from "../../shared/api/client";
 import type { Complaint } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
@@ -11,6 +12,8 @@ type StaffComplaint = Complaint & {
   identity_file_url?: string | null;
   identity_verified_at?: string | null;
 };
+
+const VISIBLE_LIMIT = 5;
 
 const applicantOf = (complaint: Complaint) =>
   (complaint as unknown as { citizen?: Applicant | null }).citizen;
@@ -50,12 +53,21 @@ function IdentityPhoto({ url }: { url: string }) {
   );
 }
 
-export function CitizenPanel({ complaint, canVerify }: { complaint: Complaint; canVerify: boolean }) {
+export function CitizenPanel({
+  complaint,
+  canVerify,
+}: {
+  complaint: Complaint;
+  canVerify: boolean;
+}) {
   const { lang, tText } = useI18n();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const { identity_file_url: photo, identity_verified_at: verifiedAt } = complaint as StaffComplaint;
+  const [othersOpen, setOthersOpen] = useState(true);
+  const [showAllOthers, setShowAllOthers] = useState(false);
+  const { identity_file_url: photo, identity_verified_at: verifiedAt } =
+    complaint as StaffComplaint;
   const applicant = applicantOf(complaint);
 
   // Limited by the server to the complaints this employee is allowed to see.
@@ -68,6 +80,7 @@ export function CitizenPanel({ complaint, canVerify }: { complaint: Complaint; c
   const others = (all.data ?? []).filter(
     (item) => item.id !== complaint.id && applicantOf(item)?.national_id === applicant.national_id,
   );
+  const visibleOthers = showAllOthers ? others : others.slice(0, VISIBLE_LIMIT);
 
   async function verify() {
     if (!window.confirm(tText("هل الاسم والرقم الوطني على الصورة مطابقان؟"))) return;
@@ -90,50 +103,83 @@ export function CitizenPanel({ complaint, canVerify }: { complaint: Complaint; c
   ];
 
   return (
-    <div style={{ marginBottom: 24 }}>
-      <h2>{tText("مقدم الشكوى")}</h2>
-      {rows.map(([label, value]) => (
-        <p key={label}>
-          <span className="muted">{tText(label)}: </span>
-          <b dir="auto">{value}</b>
-        </p>
-      ))}
+    <>
+      <section className="panel">
+        <h2>{tText("مقدم الشكوى")}</h2>
+        {rows.map(([label, value]) => (
+          <p key={label}>
+            <span className="muted">{tText(label)}: </span>
+            <b dir="auto">{value}</b>
+          </p>
+        ))}
 
-      {photo ? (
-        <IdentityPhoto url={photo} />
-      ) : (
-        <p className="status info">{tText("لا توجد صورة هوية مرفقة بهذه الشكوى.")}</p>
-      )}
+        {photo ? (
+          <IdentityPhoto url={photo} />
+        ) : (
+          <p className="status info">{tText("لا توجد صورة هوية مرفقة بهذه الشكوى.")}</p>
+        )}
 
-      {verifiedAt ? (
-        <p className="status success">
-          {tText("تم تأكيد الهوية")} — {new Date(verifiedAt).toLocaleString(lang)}
-        </p>
-      ) : (
-        photo &&
-        canVerify && (
-          <button type="button" className="btn" disabled={busy} onClick={() => void verify()}>
-            {tText("تأكدت من الهوية")}
-          </button>
-        )
-      )}
-      {error && <p className="status error" role="alert">{error}</p>}
+        {verifiedAt ? (
+          <p className="status success">
+            {tText("تم تأكيد الهوية")} — {new Date(verifiedAt).toLocaleString(lang)}
+          </p>
+        ) : (
+          photo &&
+          canVerify && (
+            <button type="button" className="btn" disabled={busy} onClick={() => void verify()}>
+              {tText("تأكدت من الهوية")}
+            </button>
+          )
+        )}
+        {error && (
+          <p className="status error" role="alert">
+            {error}
+          </p>
+        )}
+      </section>
 
       {others.length > 0 && (
-        <>
-          <h3>
-            {tText("شكاوى أخرى لنفس المواطن")} ({others.length})
-          </h3>
-          <ul>
-            {others.map((item) => (
-              <li key={item.id}>
-                <Link to={`/employee/complaints/${item.id}`}>{item.title}</Link>
-                <span className="muted"> — {complaintStatusLabel(item.status, lang)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
+        <section className="panel">
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <h3 style={{ margin: 0 }}>
+              {tText("شكاوى أخرى لنفس المواطن")} ({others.length})
+            </h3>
+            <button
+              type="button"
+              className="btn secondary"
+              aria-expanded={othersOpen}
+              onClick={() => setOthersOpen((open) => !open)}
+              style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+            >
+              {othersOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              {othersOpen ? tText("طي") : tText("عرض")}
+            </button>
+          </div>
+
+          {othersOpen && (
+            <div style={{ marginTop: 12 }}>
+              <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+                {visibleOthers.map((item) => (
+                  <li key={item.id} style={{ marginBottom: 6 }}>
+                    <Link to={`/employee/complaints/${item.id}`}>{item.title}</Link>
+                    <span className="muted"> — {complaintStatusLabel(item.status, lang)}</span>
+                  </li>
+                ))}
+              </ul>
+              {others.length > VISIBLE_LIMIT && (
+                <button
+                  type="button"
+                  className="btn secondary"
+                  style={{ marginTop: 10 }}
+                  onClick={() => setShowAllOthers((value) => !value)}
+                >
+                  {showAllOthers ? tText("عرض أقل") : `${tText("عرض الكل")} (${others.length})`}
+                </button>
+              )}
+            </div>
+          )}
+        </section>
       )}
-    </div>
+    </>
   );
 }

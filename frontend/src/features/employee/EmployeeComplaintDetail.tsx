@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Download } from "lucide-react";
 import { api } from "../../shared/api/client";
 import { downloadFile } from "../../shared/api/download";
 import { useResource, useSession } from "../../shared/api/hooks";
@@ -31,6 +31,7 @@ const PRIORITIES: [string, string][] = [
   ["URGENT", "عاجلة"],
 ];
 const TICKS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+const HISTORY_VISIBLE_LIMIT = 5;
 
 export function EmployeeComplaintDetail() {
   const { id } = useParams();
@@ -102,6 +103,8 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
   const [dialog, setDialog] = useState<null | "note" | "transfer">(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(true);
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const directorates = useResource<Directorate[]>("/directorates", lang);
   const transferTypes = useResource<ComplaintType[]>(
     `/complaint-types?directorate_id=${transferId || "0"}`,
@@ -131,6 +134,11 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
   const priority = form.priority ?? complaint.priority;
   // The resolution fields only matter once the complaint is resolved (100%).
   const showResolution = status === "RESOLVED" || progress === 100;
+
+  const historyItems = Array.isArray(history.data) ? history.data : (history.data?.items ?? []);
+  const visibleHistory = showAllHistory
+    ? historyItems
+    : historyItems.slice(0, HISTORY_VISIBLE_LIMIT);
 
   function setStatus(next: string) {
     setForm((f) => ({ ...f, status: next, progress: next === "RESOLVED" ? 100 : f.progress }));
@@ -217,189 +225,246 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
         </div>
       )}
       <div className="grid grid-two" style={{ marginTop: 16, alignItems: "start" }}>
-        <section className="panel">
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <span
-              className="badge"
-              style={{ background: STATUS_COLORS[complaint.status] ?? "#475569", color: "#fff" }}
-            >
-              {complaintStatusLabel(complaint.status, lang)}
-            </span>
-            <span className="code">{complaint.tracking_code}</span>
-          </div>
-          <h1>{complaint.title}</h1>
-          <p className="muted">{complaint.details}</p>
-          <div className="row">
-            <span className="badge">{complaint.category}</span>
-            <span className="badge">
-              {PRIORITIES.find(([value]) => value === complaint.priority)?.[1] ??
-                complaint.priority}
-            </span>
-            <span className="badge">{complaint.is_public ? "عامة" : "خاصة"}</span>
-            {archived && <span className="badge">مؤرشفة</span>}
-          </div>
-          {complaint.citizen?.identity_check && (
-            <div
-              className={`status ${complaint.citizen.identity_check.status === "verified" ? "success" : ["disabled", "unchecked"].includes(complaint.citizen.identity_check.status) ? "info" : "error"}`}
-              role="status"
-              style={{ marginTop: 12 }}
-            >
-              {complaint.citizen.identity_check.status === "verified"
-                ? "تحقق آلي: الاسم والكنية والرقم الوطني تطابق صورة الهوية"
-                : complaint.citizen.identity_check.status === "review"
-                  ? `تحتاج مراجعة هوية المواطن: ${complaint.citizen.identity_check.reasons}`
-                  : `لم يُجرَ تحقق آلي: ${complaint.citizen.identity_check.reasons}`}
-              <br />
-              <small>الفحص الآلي مساعد فقط ولا يثبت أصالة البطاقة.</small>
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <section className="panel">
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <span
+                className="badge"
+                style={{ background: STATUS_COLORS[complaint.status] ?? "#475569", color: "#fff" }}
+              >
+                {complaintStatusLabel(complaint.status, lang)}
+              </span>
+              <span className="code">{complaint.tracking_code}</span>
             </div>
-          )}
-          <h3 style={{ marginTop: 24 }}>تحديث الشكوى</h3>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void mutate(
-                () =>
-                  api(`/complaints/${id}/status?new_status=${status}`, {
-                    method: "PATCH",
-                    body: {
-                      progress,
-                      priority,
-                      resolution_report: showResolution
-                        ? (form.resolution_report ?? complaint.resolution_report)
-                        : complaint.resolution_report,
-                      reason: form.reason,
-                    },
-                  }),
-                () =>
-                  setForm({
-                    status: null,
-                    progress: null,
-                    priority: null,
-                    resolution_report: null,
-                    reason: "",
-                  }),
-              );
-            }}
-          >
-            <label className="field-label">
-              الحالة
-              <select className="field" value={status} onChange={(e) => setStatus(e.target.value)}>
-                {STATUSES.map((item) => (
-                  <option key={item} value={item}>
-                    {complaintStatusLabel(item, lang)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field-label">
-              الأولوية
-              <select
-                className="field"
-                value={priority}
-                onChange={(e) => setForm({ ...form, priority: e.target.value })}
-              >
-                {PRIORITIES.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field-label">
-              نسبة التقدم: {progress}%
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={10}
-                list="progress-ticks"
-                value={progress}
-                onChange={(e) => setProgress(Number(e.target.value))}
-                style={{ width: "100%" }}
-                aria-valuetext={`${progress}%`}
-              />
-              <datalist id="progress-ticks">
-                {TICKS.map((tick) => (
-                  <option key={tick} value={tick} label={String(tick)} />
-                ))}
-              </datalist>
+            <h1>{complaint.title}</h1>
+            <p className="muted">{complaint.details}</p>
+            <div className="row">
+              <span className="badge">{complaint.category}</span>
+              <span className="badge">
+                {PRIORITIES.find(([value]) => value === complaint.priority)?.[1] ??
+                  complaint.priority}
+              </span>
+              <span className="badge">{complaint.is_public ? "عامة" : "خاصة"}</span>
+              {archived && <span className="badge">مؤرشفة</span>}
+            </div>
+            {complaint.citizen?.identity_check && (
               <div
-                className="row"
-                aria-hidden="true"
-                style={{ justifyContent: "space-between", fontSize: 11, gap: 0 }}
+                className={`status ${complaint.citizen.identity_check.status === "verified" ? "success" : ["disabled", "unchecked"].includes(complaint.citizen.identity_check.status) ? "info" : "error"}`}
+                role="status"
+                style={{ marginTop: 12 }}
               >
-                {TICKS.map((tick) => (
-                  <span key={tick}>{tick}</span>
-                ))}
+                {complaint.citizen.identity_check.status === "verified"
+                  ? "تحقق آلي: الاسم والكنية والرقم الوطني تطابق صورة الهوية"
+                  : complaint.citizen.identity_check.status === "review"
+                    ? `تحتاج مراجعة هوية المواطن: ${complaint.citizen.identity_check.reasons}`
+                    : `لم يُجرَ تحقق آلي: ${complaint.citizen.identity_check.reasons}`}
+                <br />
+                <small>الفحص الآلي مساعد فقط ولا يثبت أصالة البطاقة.</small>
               </div>
-            </label>
-            {showResolution && (
-              <label className="field-label">
-                تقرير الحل
-                <textarea
-                  className="field"
-                  value={form.resolution_report ?? complaint.resolution_report}
-                  onChange={(e) => setForm({ ...form, resolution_report: e.target.value })}
-                />
-              </label>
             )}
-            <label className="field-label">
-              سبب التغيير (اختياري)
-              <input
-                className="field"
-                value={form.reason}
-                onChange={(e) => setForm({ ...form, reason: e.target.value })}
-              />
-            </label>
-            <button
-              className="btn"
-              disabled={
-                busy || !hasPermission(session, "complaints.update", complaint.directorate_id)
-              }
+            <h3 style={{ marginTop: 24 }}>تحديث الشكوى</h3>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void mutate(
+                  () =>
+                    api(`/complaints/${id}/status?new_status=${status}`, {
+                      method: "PATCH",
+                      body: {
+                        progress,
+                        priority,
+                        resolution_report: showResolution
+                          ? (form.resolution_report ?? complaint.resolution_report)
+                          : complaint.resolution_report,
+                        reason: form.reason,
+                      },
+                    }),
+                  () =>
+                    setForm({
+                      status: null,
+                      progress: null,
+                      priority: null,
+                      resolution_report: null,
+                      reason: "",
+                    }),
+                );
+              }}
             >
-              حفظ التحديث
-            </button>
-          </form>
+              <label className="field-label">
+                الحالة
+                <select
+                  className="field"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
+                  {STATUSES.map((item) => (
+                    <option key={item} value={item}>
+                      {complaintStatusLabel(item, lang)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field-label">
+                الأولوية
+                <select
+                  className="field"
+                  value={priority}
+                  onChange={(e) => setForm({ ...form, priority: e.target.value })}
+                >
+                  {PRIORITIES.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field-label">
+                نسبة التقدم: {progress}%
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={10}
+                  list="progress-ticks"
+                  value={progress}
+                  onChange={(e) => setProgress(Number(e.target.value))}
+                  style={{ width: "100%" }}
+                  aria-valuetext={`${progress}%`}
+                />
+                <datalist id="progress-ticks">
+                  {TICKS.map((tick) => (
+                    <option key={tick} value={tick} label={String(tick)} />
+                  ))}
+                </datalist>
+                <div
+                  className="row"
+                  aria-hidden="true"
+                  style={{ justifyContent: "space-between", fontSize: 11, gap: 0 }}
+                >
+                  {TICKS.map((tick) => (
+                    <span key={tick}>{tick}</span>
+                  ))}
+                </div>
+              </label>
+              {showResolution && (
+                <label className="field-label">
+                  تقرير الحل
+                  <textarea
+                    className="field"
+                    value={form.resolution_report ?? complaint.resolution_report}
+                    onChange={(e) => setForm({ ...form, resolution_report: e.target.value })}
+                  />
+                </label>
+              )}
+              {/* <label className="field-label">
+                سبب التغيير (اختياري)
+                <input
+                  className="field"
+                  value={form.reason}
+                  onChange={(e) => setForm({ ...form, reason: e.target.value })}
+                />
+              </label> */}
+              <button
+                className="btn"
+                disabled={
+                  busy || !hasPermission(session, "complaints.update", complaint.directorate_id)
+                }
+              >
+                حفظ التحديث
+              </button>
+            </form>
+          </section>
+
           <NotesPanel complaint={complaint} session={session} />
-          <h3>سجل التغييرات</h3>
-          {history.isLoading ? (
-            <div className="skeleton" />
-          ) : history.error ? (
-            <EmployeeLoadError error={history.error} retry={() => void history.refetch()} />
-          ) : null}
-          {(Array.isArray(history.data) ? history.data : (history.data?.items ?? [])).map(
-            (event) => (
-              <div className="status info" key={event.id}>
-                {event.event} — {new Date(event.created_at).toLocaleString(lang)}
+
+          <section className="panel">
+            <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+              <h3 style={{ margin: 0 }}>
+                {tText("سجل التغييرات")}{" "}
+                {historyItems.length > 0 && (
+                  <span className="muted" style={{ fontWeight: 400 }}>
+                    ({historyItems.length})
+                  </span>
+                )}
+              </h3>
+              <button
+                type="button"
+                className="btn secondary"
+                aria-expanded={historyOpen}
+                onClick={() => setHistoryOpen((open) => !open)}
+                style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+              >
+                {historyOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                {historyOpen ? tText("طي") : tText("عرض")}
+              </button>
+            </div>
+
+            {historyOpen && (
+              <div style={{ marginTop: 12 }}>
+                {history.isLoading ? (
+                  <div className="skeleton" />
+                ) : history.error ? (
+                  <EmployeeLoadError error={history.error} retry={() => void history.refetch()} />
+                ) : historyItems.length === 0 ? (
+                  <p className="muted" style={{ margin: 0 }}>
+                    {tText("لا توجد تغييرات مسجّلة بعد.")}
+                  </p>
+                ) : (
+                  <>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      {visibleHistory.map((event) => (
+                        <div className="status info" key={event.id} style={{ margin: 0 }}>
+                          {event.event} — {new Date(event.created_at).toLocaleString(lang)}
+                        </div>
+                      ))}
+                    </div>
+                    {historyItems.length > HISTORY_VISIBLE_LIMIT && (
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        style={{ marginTop: 10 }}
+                        onClick={() => setShowAllHistory((value) => !value)}
+                      >
+                        {showAllHistory
+                          ? tText("عرض أقل")
+                          : `${tText("عرض الكل")} (${historyItems.length})`}
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
-            ),
-          )}
-        </section>
-        <section className="panel">
+            )}
+          </section>
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <CitizenPanel
             key={complaint.id}
             complaint={complaint}
             canVerify={hasPermission(session, "complaints.update", complaint.directorate_id)}
           />
-          <h2>مرفقات الشكوى</h2>
-          {complaint.attachments?.map((file) =>
-            file.is_available === false || !file.file_url ? (
-              <span className="badge" key={file.id}>
-                {tText("المرفق غير متاح")}
-              </span>
-            ) : (
-              <a
-                className="badge"
-                key={file.id}
-                href={file.file_url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {file.name || tText("ملف مرفق")}
-              </a>
-            ),
-          )}
-        </section>
+
+          <section className="panel">
+            <h2>مرفقات الشكوى</h2>
+            {complaint.attachments?.map((file) =>
+              file.is_available === false || !file.file_url ? (
+                <span className="badge" key={file.id}>
+                  {tText("المرفق غير متاح")}
+                </span>
+              ) : (
+                <a
+                  className="badge"
+                  key={file.id}
+                  href={file.file_url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {file.name || tText("ملف مرفق")}
+                </a>
+              ),
+            )}
+          </section>
+        </div>
       </div>
 
       {dialog === "note" && (
@@ -450,7 +515,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
         </Modal>
       )}
 
-      {dialog === "transfer" && (
+      {/* {dialog === "transfer" && (
         <Modal title="نقل الشكوى" onClose={() => setDialog(null)}>
           <form
             onSubmit={(event) => {
@@ -536,7 +601,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
             </div>
           </form>
         </Modal>
-      )}
+      )} */}
     </>
   );
 }
