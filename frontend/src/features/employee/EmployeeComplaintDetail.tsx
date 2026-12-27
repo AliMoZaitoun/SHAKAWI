@@ -59,7 +59,7 @@ function ComplaintSwitcher({ id }: { id: string }) {
         className="field"
         value={items.some((c) => String(c.id) === id) ? id : ""}
         onChange={(event) => {
-          if (event.target.value) navigate(`/employee/complaints/${event.target.value}`);
+          if (event.target.value) navigate(`/employee/complaints/${event.target.value} `);
         }}
       >
         {!items.some((c) => String(c.id) === id) && <option value="">—</option>}
@@ -78,7 +78,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
   const cache = useQueryClient();
   const complaintQuery = useQuery({
     queryKey: ["employee-complaint", id],
-    queryFn: () => api<Complaint>(`/complaints/${id}`),
+    queryFn: () => api<Complaint>(`/complaints/${id} `),
     enabled: !!id,
     retry: false,
   });
@@ -112,33 +112,22 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
     !!transferId,
   );
 
-  const currentDirectorateId = complaintQuery.data?.directorate_id;
+  const complaint = complaintQuery.data;
+  const currentDirectorateId = complaint?.directorate_id;
+
   const hasTransferTargets = useMemo(() => {
     if (!currentDirectorateId) return false;
     const list = directorates.data ?? [];
     return list.some((dir) => dir.id !== currentDirectorateId);
   }, [directorates.data, currentDirectorateId]);
 
-  if (complaintQuery.isLoading) return <div className="skeleton" />;
-  if (complaintQuery.error) {
-    return (
-      <EmployeeLoadError error={complaintQuery.error} retry={() => void complaintQuery.refetch()} />
-    );
-  }
-  const complaint = complaintQuery.data;
-  if (!complaint) return null;
-
-  const archived = (complaint as Complaint & { is_archived?: boolean }).is_archived;
-  const status = form.status ?? complaint.status;
-  const progress = form.progress ?? complaint.progress;
-  const priority = form.priority ?? complaint.priority;
-  // The resolution fields only matter once the complaint is resolved (100%).
-  const showResolution = status === "RESOLVED" || progress === 100;
-
-  const historyItems = Array.isArray(history.data) ? history.data : (history.data?.items ?? []);
+  const historyItems = useMemo(
+    () => (Array.isArray(history.data) ? history.data : (history.data?.items ?? [])),
+    [history.data],
+  );
 
   const resolvedInfo = useMemo(() => {
-    if (complaint.status !== "RESOLVED") return null;
+    if (!complaint || complaint.status !== "RESOLVED") return null;
 
     const c = complaint as Complaint & {
       resolved_at?: string | null;
@@ -189,6 +178,21 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
       durationText,
     };
   }, [complaint, historyItems, lang]);
+
+  if (complaintQuery.isLoading) return <div className="skeleton" />;
+  if (complaintQuery.error) {
+    return (
+      <EmployeeLoadError error={complaintQuery.error} retry={() => void complaintQuery.refetch()} />
+    );
+  }
+  if (!complaint) return null;
+
+  const archived = (complaint as Complaint & { is_archived?: boolean }).is_archived;
+  const status = form.status ?? complaint.status;
+  const progress = form.progress ?? complaint.progress;
+  const priority = form.priority ?? complaint.priority;
+  // The resolution fields only matter once the complaint is resolved (100%).
+  const showResolution = status === "RESOLVED" || progress === 100;
 
   const visibleHistory = showAllHistory
     ? historyItems

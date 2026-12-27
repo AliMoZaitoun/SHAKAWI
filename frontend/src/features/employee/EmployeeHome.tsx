@@ -76,25 +76,30 @@ function ComplaintList() {
     );
   }
 
-  const rows = (query.data ?? []).filter((complaint) =>
-    `${complaint.title} ${complaint.tracking_code} ${complaint.category}`
+  const normalizedSearch = search.trim().toLowerCase();
+  const rows = (query.data ?? []).filter((complaint) => {
+    if (!normalizedSearch) return true;
+    const nationalId =
+      (complaint as Complaint & { citizen?: { national_id?: string | null } }).citizen
+        ?.national_id ?? "";
+    return `${complaint.title} ${complaint.tracking_code} ${complaint.category} ${nationalId}`
       .toLowerCase()
-      .includes(search.toLowerCase()),
-  );
+      .includes(normalizedSearch);
+  });
 
   return (
     <>
-      <div className="row">
-        <label className="field-label" style={{ flex: 1 }}>
+      <div className="row" style={{ alignItems: "flex-end", gap: 12 }}>
+        <label className="field-label" style={{ flex: 1, margin: 0 }}>
           {tText("بحث")}
           <input
             className="field"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder={tText("العنوان أو الرمز أو التصنيف")}
+            placeholder={tText("العنوان أو الرمز أو التصنيف أو الرقم الوطني")}
           />
         </label>
-        <button className="btn secondary" onClick={() => void query.refetch()}>
+        <button type="button" className="btn secondary" onClick={() => void query.refetch()}>
           <RefreshCw size={15} />
           {tText("تحديث")}
         </button>

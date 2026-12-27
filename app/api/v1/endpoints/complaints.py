@@ -184,7 +184,8 @@ def create_complaint(data: ComplaintCreate, request: Request, db: Session = Depe
 
 def filtered_complaints(db, employee, status=None, complaint_type_id=None, category=None,
                         date_from=None, date_to=None, priority=None, is_public=None,
-                        directorate_id=None, archived=None):
+                        directorate_id=None, archived=None,
+                        national_id=None):
     query = db.query(Complaint).options(
         selectinload(Complaint.notes), selectinload(Complaint.citizen), selectinload(Complaint.directorate))
     query = scope_query(query, Complaint, employee, "complaints.view")
@@ -206,6 +207,9 @@ def filtered_complaints(db, employee, status=None, complaint_type_id=None, categ
         query = query.filter(Complaint.created_at >= datetime.combine(date_from, datetime.min.time(), timezone.utc))
     if date_to:
         query = query.filter(Complaint.created_at <= datetime.combine(date_to, datetime.max.time(), timezone.utc))
+    if national_id and national_id.strip():
+        nid = national_id.strip()
+        query = query.join(Complaint.citizen).filter(Citizen.national_id == nid)
     return query.order_by(Complaint.id.desc())
 
 
@@ -213,7 +217,8 @@ def complaint_filters(status: StatusEnum | None = None, complaint_type_id: int |
                       category: str | None = Query(None, max_length=150),
                       date_from: date | None = None, date_to: date | None = None,
                       priority: PriorityEnum | None = None, is_public: bool | None = None,
-                      directorate_id: int | None = Query(None, ge=1), archived: bool | None = None):
+                      directorate_id: int | None = Query(None, ge=1), archived: bool | None = None,
+                      national_id: str | None = Query(None, max_length=11)):
     return dict(status=status, complaint_type_id=complaint_type_id, category=category,
                 date_from=date_from, date_to=date_to, priority=priority, is_public=is_public,
                 directorate_id=directorate_id, archived=archived)
