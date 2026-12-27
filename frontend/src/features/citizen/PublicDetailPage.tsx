@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
@@ -6,7 +6,33 @@ import { api } from "../../shared/api/client";
 import { useI18n } from "../../shared/i18n/I18n";
 import { UiText } from "../../shared/i18n/UiText";
 import { formatDuration } from "../../shared/formatDuration";
-import { CitizenLoadError, PanelLoading, PublicComplaint, statusText } from "./shared";
+import {
+  CitizenLoadError,
+  PanelLoading,
+  PublicComplaint,
+  statusText,
+  statusBadgeStyle,
+} from "./shared";
+
+function formatElapsed(createdAt?: string | null, resolvedAt?: string | null, lang = "ar") {
+  if (!createdAt || !resolvedAt) return "";
+  const start = new Date(createdAt).getTime();
+  const end = new Date(resolvedAt).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end)) return "";
+
+  const diffMs = Math.max(0, end - start);
+  const days = Math.floor(diffMs / 86_400_000);
+  const hours = Math.floor((diffMs % 86_400_000) / 3_600_000);
+
+  if (days === 0) {
+    if (hours <= 1) return lang === "en" ? "Less than 1 hour" : "أقل من ساعة";
+    return lang === "en" ? `${hours} hours` : `${hours} ساعات`;
+  }
+  if (days === 1) return lang === "en" ? "1 day" : "يوم واحد";
+  if (days === 2) return lang === "en" ? "2 days" : "يومان";
+  if (days <= 10) return lang === "en" ? `${days} days` : `${days} أيام`;
+  return lang === "en" ? `${days} days` : `${days} يومًا`;
+}
 
 export function PublicDetailPage() {
   const { id } = useParams();
@@ -16,13 +42,32 @@ export function PublicDetailPage() {
   const authorityQuery = authorityId ? `?authority_id=${encodeURIComponent(authorityId)}` : "";
   const query = useQuery({
     queryKey: ["public-detail", id, authorityId, lang],
-    queryFn: () => api<PublicComplaint>(`/complaints/public/${id}${authorityQuery}`, { language: lang }),
+    queryFn: () =>
+      api<PublicComplaint>(`/complaints/public/${id}${authorityQuery}`, { language: lang }),
     enabled: !!id,
     retry: false,
   });
-  const [reason, setReason] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
+
+  const complaint = query.data;
+
+  const resolvedInfo = useMemo(() => {
+    if (!complaint) return null;
+    if (complaint.status !== "RESOLVED" && !complaint.resolution_report) return null;
+
+    const c = complaint as PublicComplaint & {
+      resolved_at?: string | null;
+      updated_at?: string | null;
+    };
+    const resolvedAtStr =
+      complaint.status === "RESOLVED" ? (c.resolved_at ?? c.updated_at ?? null) : null;
+    const dateText =
+      resolvedAtStr && !Number.isNaN(new Date(resolvedAtStr).getTime())
+        ? new Date(resolvedAtStr).toLocaleDateString(lang)
+        : "";
+    const durationText = formatElapsed(complaint.created_at, resolvedAtStr, lang);
+
+    return { dateText, durationText };
+  }, [complaint, lang]);
 
   if (query.isLoading) return <PanelLoading />;
   if (query.error) {
@@ -33,7 +78,6 @@ export function PublicDetailPage() {
       />
     );
   }
-  const complaint = query.data;
   if (!complaint) return null;
 
   return (
@@ -44,76 +88,87 @@ export function PublicDetailPage() {
       </Link>
       <article className="panel" style={{ marginTop: 16 }}>
         <div className="eyebrow">PUBLIC COMPLAINT · #{complaint.id}</div>
-        <div className="row" style={{ justifyContent: "space-between", marginTop: 12 }}>
+        <div
+          className="row"
+          style={{ justifyContent: "space-between", alignItems: "center", gap: 10, marginTop: 12 }}
+        >
           <h1>{complaint.title}</h1>
-          <span className="badge">{statusText(complaint.status, lang)}</span>
+          <span className="badge" style={statusBadgeStyle(complaint.status)}>
+            {statusText(complaint.status, lang)}
+          </span>
         </div>
-        <p className="muted">
+        <p className="muted" style={{ whiteSpace: "pre-wrap", lineHeight: 1.7 }}>
           {complaint.public_text_hidden ? tText("النص مخفي مؤقتًا للمراجعة.") : complaint.details}
         </p>
-        <div className="row">
+        <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
           <span className="badge">{complaint.category}</span>
           <span className="muted">{new Date(complaint.created_at).toLocaleDateString(lang)}</span>
         </div>
+
         {complaint.complaint_type?.sla_duration_minutes && (
-          <div className="status info">
+          <div className="status info" style={{ marginTop: 12 }}>
             <b>{tText("المدة التقديرية")}: </b>
             {formatDuration(complaint.complaint_type.sla_duration_minutes, lang)}
           </div>
         )}
-        {complaint.resolution_report && (
-          <div className="status success">{complaint.resolution_report}</div>
-        )}
-        {complaint.notes?.map((note, index) => (
-          <div key={index} className="status info">
-            {note.note}
+
+        {resolvedInfo && (
+          <div
+            className="status success"
+            role="status"
+            style={{
+              marginTop: 16,
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+            }}
+          >
+            <div
+              className="row"
+              style={{
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 8,
+              }}
+            >
+              <b>{lang === "en" ? "Resolution Summary" : "ملخص المعالجة"}</b>
+              {resolvedInfo.durationText && (
+                <span className="badge">
+                  {lang === "en" ? "Duration:" : "المدة المستغرقة:"} {resolvedInfo.durationText}
+                </span>
+              )}
+            </div>
+            {resolvedInfo.dateText && (
+              <small>
+                {lang === "en" ? "Resolved on:" : "تاريخ الحل:"} {resolvedInfo.dateText}
+              </small>
+            )}
+            {complaint.resolution_report && (
+              <div style={{ marginTop: 4 }}>
+                <b style={{ display: "block", marginBottom: 4 }}>{tText("تقرير المعالجة")}</b>
+                <p style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.7 }}>
+                  {complaint.resolution_report}
+                </p>
+              </div>
+            )}
           </div>
-        ))}
-        <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "24px 0" }} />
-        <h3>
-          <UiText source="الإبلاغ عن محتوى عام" />
-        </h3>
-        <p className="muted">
-          <UiText source="البلاغ لا يخفي المحتوى تلقائيًا. يراجعه موظف مخوّل." />
-        </p>
-        <form
-          onSubmit={async (event) => {
-            event.preventDefault();
-            setBusy(true);
-            try {
-              const result = await api<{ message: string }>(
-                `/complaints/public/${complaint.id}/reports`,
-                {
-                  method: "POST",
-                  body: { reason },
-                },
-              );
-              setNotice(result.message);
-              setReason("");
-            } catch (error) {
-              setNotice(error instanceof Error ? error.message : tText("تعذر إرسال البلاغ"));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <label className="field-label">
-            {tText("اشرح سبب البلاغ")}
-            <textarea
-              className="field"
-              required
-              minLength={5}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          </label>
-          <button className="btn danger" disabled={busy}>
-            <UiText source="إرسال بلاغ" />
-          </button>
-        </form>
-        {notice && (
-          <div role="status" className="status info">
-            {notice}
+        )}
+
+        {(complaint.notes?.length ?? 0) > 0 && (
+          <div style={{ marginTop: 20 }}>
+            <h3>{lang === "en" ? "Public Updates" : "الملاحظات العامة"}</h3>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {complaint.notes.map((note, index) => (
+                <div
+                  key={index}
+                  className="status info"
+                  style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.6 }}
+                >
+                  {note.note}
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </article>

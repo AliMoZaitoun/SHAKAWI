@@ -40,8 +40,11 @@ def public_complaint(complaint):
         "priority": complaint.priority,
         "progress": complaint.progress,
         "created_at": complaint.created_at,
+        "updated_at": complaint.updated_at,
+        "resolved_at": complaint.resolved_at,
         "resolution_report": "" if hidden else public_text(complaint.resolution_report, complaint),
         "notes": [] if hidden else [{"note": public_text(note.note, complaint), "created_at": note.created_at}
                   for note in sorted(complaint.notes, key=lambda n: n.id)
                   if not note.is_internal and note.audience == "public"],
+                  
     }

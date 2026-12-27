@@ -9,14 +9,16 @@ import { useI18n } from "../../shared/i18n/I18n";
 import { FormField as Field } from "../../shared/ui/FormField";
 import { UiText } from "../../shared/i18n/UiText";
 import { formatDuration } from "../../shared/formatDuration";
-import { CitizenLoadError, PublicPageData, statusText } from "./shared";
+import { CitizenLoadError, PublicPageData, statusText, statusBadgeStyle } from "./shared";
 
 export function PublicPage() {
   const { lang, tText } = useI18n();
   const [searchParams] = useSearchParams();
   const authorityId = searchParams.get("authority_id") ?? "";
   const authority = useResource<PublicAuthority>(
-    authorityId ? `/complaints/public/authorities/${encodeURIComponent(authorityId)}` : "/complaints/public/authorities/0",
+    authorityId
+      ? `/complaints/public/authorities/${encodeURIComponent(authorityId)}`
+      : "/complaints/public/authorities/0",
     lang,
     !!authorityId,
   );
@@ -32,7 +34,9 @@ export function PublicPage() {
     setPage(1);
     setDirectorate("");
     if (authorityId) setBrandAuthority(authorityId);
-    return () => { if (authorityId) setBrandAuthority(""); };
+    return () => {
+      if (authorityId) setBrandAuthority("");
+    };
   }, [authorityId]);
   const query = useQuery({
     queryKey: ["public", params.toString(), lang],
@@ -45,7 +49,8 @@ export function PublicPage() {
       <header style={{ marginBottom: 20 }}>
         <span className="eyebrow">OPEN RECORDS · PUBLIC VIEW</span>
         <h1 style={{ color: "var(--brand-dark)" }}>
-          <UiText source="الشكاوى المنشورة" />{authority.data ? ` — ${authority.data.name}` : ""}
+          <UiText source="الشكاوى المنشورة" />
+          {authority.data ? ` — ${authority.data.name}` : ""}
         </h1>
         <p className="muted">
           {tText(
@@ -109,9 +114,15 @@ export function PublicPage() {
           <>
             <div className="grid grid-two" style={{ marginTop: 18 }}>
               {query.data.items.map((item) => (
-                <Link to={`/public/${item.id}${authorityId ? `?authority_id=${encodeURIComponent(authorityId)}` : ""}`} className="panel" key={item.id}>
+                <Link
+                  to={`/public/${item.id}${authorityId ? `?authority_id=${encodeURIComponent(authorityId)}` : ""}`}
+                  className="panel"
+                  key={item.id}
+                >
                   <div className="row" style={{ justifyContent: "space-between" }}>
-                    <span className="badge">{statusText(item.status, lang)}</span>
+                    <span className="badge" style={statusBadgeStyle(item.status)}>
+                      {statusText(item.status, lang)}
+                    </span>
                     <span className="muted">
                       {new Date(item.created_at).toLocaleDateString(lang)}
                     </span>

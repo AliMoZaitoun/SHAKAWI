@@ -1,5 +1,6 @@
 import { useI18n } from "../../shared/i18n/I18n";
 import type { ComplaintType, Page } from "../../shared/api/types";
+import type { CSSProperties } from "react";
 
 export type PublicComplaint = {
   id: number;
@@ -14,6 +15,8 @@ export type PublicComplaint = {
   progress: number;
   created_at: string;
   resolution_report: string;
+  resolved_at?: string | null;
+  updated_at?: string | null;
   notes: { note: string; created_at: string }[];
 };
 
@@ -30,6 +33,41 @@ export function statusText(status: string, lang: string): string {
         }
       : { PENDING: "New", IN_PROGRESS: "In progress", RESOLVED: "Resolved", REJECTED: "Rejected" };
   return labels[status as keyof typeof labels] ?? status;
+}
+
+export function statusBadgeStyle(status: string): CSSProperties {
+  switch (status) {
+    case "RESOLVED":
+      return {
+        background: "#dcfce7",
+        color: "#166534",
+        border: "1px solid #bbf7d0",
+      };
+    case "IN_PROGRESS":
+      return {
+        background: "#fef3c7",
+        color: "#92400e",
+        border: "1px solid #fde68a",
+      };
+    case "PENDING":
+      return {
+        background: "#e0f2fe",
+        color: "#075985",
+        border: "1px solid #bae6fd",
+      };
+    case "REJECTED":
+      return {
+        background: "#fee2e2",
+        color: "#991b1b",
+        border: "1px solid #fecaca",
+      };
+    default:
+      return {
+        background: "#f1f5f9",
+        color: "#334155",
+        border: "1px solid #e2e8f0",
+      };
+  }
 }
 
 export function CitizenLoadError({ message, onRetry }: { message: string; onRetry: () => void }) {

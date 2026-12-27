@@ -6,7 +6,7 @@ import type { Complaint, EvidenceRequest } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
 import { UiText } from "../../shared/i18n/UiText";
 import { formatDuration } from "../../shared/formatDuration";
-import { CitizenLoadError, statusText } from "./shared";
+import { CitizenLoadError, statusText, statusBadgeStyle } from "./shared";
 import { ComplaintPrintPreview } from "../employee/complaint-print/ComplaintPrintPreview";
 
 export function TrackPage() {
