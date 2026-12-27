@@ -16,6 +16,13 @@ import {
 } from "./ComplaintFilters";
 import { complaintStatusLabel } from "./permissions";
 
+const PRIORITY_META: Record<string, { label: string; color: string }> = {
+  URGENT: { label: "عاجلة", color: "#b91c1c" },
+  HIGH: { label: "عالية", color: "#c2410c" },
+  MEDIUM: { label: "متوسطة", color: "#1d4ed8" },
+  LOW: { label: "منخفضة", color: "#15803d" },
+};
+
 export function EmployeeHome() {
   const { tText } = useI18n();
 
@@ -121,50 +128,72 @@ function ComplaintList() {
                 <th>{tText("العنوان")}</th>
                 <th>{tText("التصنيف")}</th>
                 <th>{tText("الحالة")}</th>
-                <th>{tText("التقدم")}</th>
+                <th>{tText("الأولوية")}</th>
                 <th>{tText("تاريخ الإنشاء")}</th>
                 <th>{tText("إجراء")}</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((complaint) => (
-                <tr key={complaint.id}>
-                  <td className="code">{complaint.tracking_code}</td>
-                  <td>
-                    <Link to={`/employee/complaints/${complaint.id}`}>
-                      <b>{complaint.title}</b>
-                    </Link>
-                  </td>
-                  <td>{complaint.category}</td>
-                  <td>
-                    <span
-                      className="badge"
-                      style={{
-                        background: STATUS_COLORS[complaint.status] ?? "#475569",
-                        color: "#fff",
-                      }}
-                    >
-                      {complaintStatusLabel(complaint.status, lang)}
-                    </span>
-                  </td>
-                  <td>{complaint.progress}%</td>
-                  <td>{new Date(complaint.created_at).toLocaleDateString(lang)}</td>
-                  <td>
-                    <Link className="btn secondary" to={`/employee/complaints/${complaint.id}`}>
-                      <UiText source="فتح التفاصيل" />
-                    </Link>
-                    <button
-                      type="button"
-                      className="btn secondary"
-                      onClick={() => void toggleArchive(complaint)}
-                    >
-                      {(complaint as Complaint & { is_archived?: boolean }).is_archived
-                        ? tText("استعادة")
-                        : tText("أرشفة")}
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {rows.map((complaint) => {
+                const isArchived = Boolean(
+                  (complaint as Complaint & { is_archived?: boolean }).is_archived,
+                );
+                const canArchive =
+                  complaint.status === "RESOLVED" || complaint.status === "REJECTED";
+                const priorityMeta = PRIORITY_META[complaint.priority] ?? {
+                  label: complaint.priority,
+                  color: "#475569",
+                };
+
+                return (
+                  <tr key={complaint.id}>
+                    <td className="code">{complaint.tracking_code}</td>
+                    <td>
+                      <Link to={`/employee/complaints/${complaint.id}`}>
+                        <b>{complaint.title}</b>
+                      </Link>
+                    </td>
+                    <td>{complaint.category}</td>
+                    <td>
+                      <span
+                        className="badge"
+                        style={{
+                          background: STATUS_COLORS[complaint.status] ?? "#475569",
+                          color: "#fff",
+                        }}
+                      >
+                        {complaintStatusLabel(complaint.status, lang)}
+                      </span>
+                    </td>
+                    <td>
+                      <span
+                        className="badge"
+                        style={{
+                          background: priorityMeta.color,
+                          color: "#fff",
+                        }}
+                      >
+                        {tText(priorityMeta.label)}
+                      </span>
+                    </td>
+                    <td>{new Date(complaint.created_at).toLocaleDateString(lang)}</td>
+                    <td>
+                      <Link className="btn secondary" to={`/employee/complaints/${complaint.id}`}>
+                        <UiText source="فتح التفاصيل" />
+                      </Link>
+                      {(isArchived || canArchive) && (
+                        <button
+                          type="button"
+                          className="btn secondary"
+                          onClick={() => void toggleArchive(complaint)}
+                        >
+                          {isArchived ? tText("استعادة") : tText("أرشفة")}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

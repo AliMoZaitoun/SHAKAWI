@@ -221,7 +221,8 @@ def complaint_filters(status: StatusEnum | None = None, complaint_type_id: int |
                       national_id: str | None = Query(None, max_length=11)):
     return dict(status=status, complaint_type_id=complaint_type_id, category=category,
                 date_from=date_from, date_to=date_to, priority=priority, is_public=is_public,
-                directorate_id=directorate_id, archived=archived)
+                directorate_id=directorate_id, archived=archived,
+                national_id=national_id.strip() if national_id else None)
 
 
 @router.get("/")

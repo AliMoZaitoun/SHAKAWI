@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Download } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { downloadFile } from "../../shared/api/download";
 import { useDirectorates } from "../../shared/api/hooks";
 import { useI18n } from "../../shared/i18n/I18n";
@@ -14,6 +14,7 @@ export type ComplaintFilterValues = {
   is_public: string;
   directorate_id: string;
   archived: string;
+  national_id: string;
 };
 
 export const EMPTY_FILTERS: ComplaintFilterValues = {
@@ -25,6 +26,7 @@ export const EMPTY_FILTERS: ComplaintFilterValues = {
   is_public: "",
   directorate_id: "",
   archived: "false",
+  national_id: "",
 };
 
 export const STATUS_COLORS: Record<string, string> = {
@@ -62,6 +64,30 @@ export function ComplaintFilters({
   const directorates = useDirectorates(lang);
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(() => localStorage.getItem("complaint-filters-open") !== "0");
+  const [nationalIdInput, setNationalIdInput] = useState(filters.national_id);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    setNationalIdInput(filters.national_id);
+  }, [filters.national_id]);
+
+  useEffect(() => {
+    const cleaned = nationalIdInput.trim();
+    if (cleaned === filtersRef.current.national_id) return;
+    if (cleaned !== "" && cleaned.length !== 11) return;
+
+    const timer = setTimeout(() => {
+      if (cleaned !== filtersRef.current.national_id) {
+        onChangeRef.current({ ...filtersRef.current, national_id: cleaned });
+      }
+    }, 600);
+
+    return () => clearTimeout(timer);
+  }, [nationalIdInput]);
+
   const toggle = () => {
     const next = !open;
     setOpen(next);
@@ -102,6 +128,24 @@ export function ComplaintFilters({
         </button> */}
       </div>
       <div className="form-grid complaint-filters-grid" hidden={!open} style={{ marginTop: 8 }}>
+        <label className="field-label">
+          {tText("الرقم الوطني")}
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={11}
+            dir="ltr"
+            className="field"
+            value={nationalIdInput}
+            placeholder={tText("أدخل 11 رقماً")}
+            onChange={(e) => setNationalIdInput(e.target.value.replace(/\D/g, "").slice(0, 11))}
+          />
+          {nationalIdInput.length > 0 && nationalIdInput.length < 11 && (
+            <small className="muted">
+              {tText("أدخل الرقم الوطني كاملاً")} ({nationalIdInput.length}/11)
+            </small>
+          )}
+        </label>
         <label className="field-label">
           {tText("الحالة")}
           <select
