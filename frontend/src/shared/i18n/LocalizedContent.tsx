@@ -162,6 +162,10 @@ export const english: Record<string, string> = {
   "تغيير كلمة المرور": "Change password",
   "استخدم كلمة مرور من 12 محرفًا على الأقل. لا تحفظها في المتصفح.":
     "Use a password with at least 12 characters. Do not save it in the browser.",
+  النطاق: "Scope", // (موجودة مسبقاً، بس للتأكيد)
+  "كل الهيئات": "All authorities",
+  "هيئات محددة": "Specific authorities",
+  "مدير النظام": "System Administrator",
   "تحديث كلمة المرور": "Update password",
   "الاسم الأول": "First name",
   "اسم العائلة": "Last name",
@@ -328,7 +332,6 @@ export const english: Record<string, string> = {
   "اختر مديرية": "Choose a directorate",
   ملاحظة: "Note",
   الدور: "Role",
-  النطاق: "Scope",
   موظفًا: "employees",
   السابق: "Previous",
   التالي: "Next",

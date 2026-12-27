@@ -1,20 +1,56 @@
-"""Excel and PDF exports for complaints (Arabic-capable, no external services)."""
+"""Excel and PDF exports for complaints (Arabic & English capable, no external services)."""
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 
-FONT_PATH = Path(__file__).resolve().parents[2] / "static" / "fonts" / "NotoNaskhArabic-Regular.ttf"
+BASE_DIR = Path(__file__).resolve().parents[2]
+FONT_PATH = BASE_DIR / "static" / "fonts" / "NotoNaskhArabic-Regular.ttf"
 FONT_NAME = "NotoNaskhArabic"
+IMAGES_DIR = BASE_DIR / "static" / "images"
+DEFAULT_LOGO_PATH = IMAGES_DIR / "logo.png"
 
-STATUS_AR = {"PENDING": "قيد الانتظار", "IN_PROGRESS": "قيد المعالجة",
-             "RESOLVED": "تمت المعالجة", "REJECTED": "مرفوضة"}
+STATUS_AR = {
+    "PENDING": "قيد الانتظار",
+    "IN_PROGRESS": "قيد المعالجة",
+    "RESOLVED": "تمت المعالجة",
+    "REJECTED": "مرفوضة",
+}
+STATUS_EN = {
+    "PENDING": "Pending",
+    "IN_PROGRESS": "In Progress",
+    "RESOLVED": "Resolved",
+    "REJECTED": "Rejected",
+}
+
 PRIORITY_AR = {"LOW": "منخفضة", "MEDIUM": "متوسطة", "HIGH": "عالية", "URGENT": "عاجلة"}
+PRIORITY_EN = {"LOW": "Low", "MEDIUM": "Medium", "HIGH": "High", "URGENT": "Urgent"}
 
-HEADERS = ["الرقم", "رمز التتبع", "العنوان", "النوع", "الحالة", "الأولوية", "التقدم %",
-           "عامة/خاصة", "الهيئة", "مؤرشفة", "تاريخ الإنشاء"]
+HEADERS = [
+    "الرقم", "رمز التتبع", "العنوان", "النوع", "الحالة", "الأولوية", "التقدم %",
+    "عامة/خاصة", "الهيئة", "مؤرشفة", "تاريخ الإنشاء",
+]
 
 
 def _value(item):
     return getattr(item, "value", item)
+
+
+def _is_en(lang):
+    return str(lang or "ar").lower().startswith("en")
+
+
+def _has_arabic(text):
+    return any("\u0600" <= ch <= "\u06ff" or "\u0750" <= ch <= "\u077f" for ch in str(text))
+
+
+def _label_status(key, lang="ar"):
+    table = STATUS_EN if _is_en(lang) else STATUS_AR
+    return table.get(key, str(key))
+
+
+def _label_priority(key, lang="ar"):
+    table = PRIORITY_EN if _is_en(lang) else PRIORITY_AR
+    return table.get(key, str(key))
 
 
 def complaint_row(c):
@@ -72,7 +108,10 @@ def shape(text):
     import arabic_reshaper
     from bidi.algorithm import get_display
 
-    return get_display(arabic_reshaper.reshape(str(text if text is not None else "")))
+    raw = str(text if text is not None else "")
+    if not raw or not _has_arabic(raw):
+        return raw
+    return get_display(arabic_reshaper.reshape(raw))
 
 
 def _wrap(text, width, font_size, canvas_width_fn):
@@ -87,6 +126,31 @@ def _wrap(text, width, font_size, canvas_width_fn):
     if current:
         lines.append(current)
     return lines or [""]
+
+
+def _draw_aligned(pdf, text, x, y, is_rtl, align="start"):
+    shaped = shape(text)
+    if align == "center":
+        pdf.drawCentredString(x, y, shaped)
+    elif align == "end":
+        if is_rtl:
+            pdf.drawString(x, y, shaped)
+        else:
+            pdf.drawRightString(x, y, shaped)
+    else:
+        if is_rtl:
+            pdf.drawRightString(x, y, shaped)
+        else:
+            pdf.drawString(x, y, shaped)
+
+
+def _truncate(text, max_width, font_size, string_width_fn):
+    val = str(text or "")
+    if string_width_fn(shape(val), FONT_NAME, font_size) <= max_width:
+        return val
+    while len(val) > 1 and string_width_fn(shape(val + "…"), FONT_NAME, font_size) > max_width:
+        val = val[:-1]
+    return val + "…"
 
 
 def simple_pdf(title, rows, footer=""):
@@ -140,8 +204,10 @@ def complaints_pdf(complaints):
     page = landscape(A4)
     pdf = canvas.Canvas(out, pagesize=page)
     width, height = page
-    columns = [("الرقم", 40), ("العنوان", 230), ("النوع", 100), ("الحالة", 90),
-               ("الأولوية", 70), ("عامة/خاصة", 70), ("التاريخ", 70)]
+    columns = [
+        ("الرقم", 40), ("العنوان", 230), ("النوع", 100), ("الحالة", 90),
+        ("الأولوية", 70), ("عامة/خاصة", 70), ("التاريخ", 70),
+    ]
     margin = 30
 
     def header(y):
@@ -189,24 +255,362 @@ def complaint_detail_pdf(c, notes=()):
         rows.append(("تقرير الحل", c.resolution_report))
     for note in notes:
         rows.append(("ملاحظة", note))
-    return simple_pdf(f"شكوى رقم {c.id}", rows, footer=c.created_at.strftime("%Y-%m-%d") if c.created_at else "")
+    return simple_pdf(
+        f"شكوى رقم {c.id}",
+        rows,
+        footer=c.created_at.strftime("%Y-%m-%d") if c.created_at else "",
+    )
 
 
-def statistics_pdf(data, employee_name=""):
-    """Statistics report built from the same payload the dashboard shows."""
-    filters = data["filters"]
-    rows = [
-        ("الموظف", employee_name),
-        ("الفترة", f"{filters['start_date']} - {filters['end_date']}"),
-        ("الهيئة", str(filters["directorate_id"] or "كل الهيئات ضمن الصلاحية")),
-        ("إجمالي الشكاوى", str(data["total"])),
-        ("نسبة الحل", f"{data['resolution_rate']}%"),
-        ("متوسط التقدم", f"{data['average_progress']}%"),
+def statistics_pdf(data, employee_name="", lang="ar", logo_path=None, directorate_name=None):
+    """Branded bilingual (Arabic RTL / English LTR) statistics PDF report."""
+    from reportlab.lib.colors import HexColor
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from reportlab.pdfgen import canvas
+
+    _register_font()
+
+    en = _is_en(lang)
+    is_rtl = not en
+
+    # Palette matching the app's brand teal
+    brand = HexColor("#1F4E5F")
+    brand_light = HexColor("#EBF3F5")
+    accent = HexColor("#2E8B9E")
+    surface = HexColor("#F8FAFC")
+    border = HexColor("#DCE4EC")
+    ink = HexColor("#0F172A")
+    muted = HexColor("#64748B")
+    track_bg = HexColor("#E2E8F0")
+    white = HexColor("#FFFFFF")
+
+    status_colors = {
+        "PENDING": HexColor("#D97706"),
+        "IN_PROGRESS": HexColor("#2563EB"),
+        "RESOLVED": HexColor("#059669"),
+        "REJECTED": HexColor("#DC2626"),
+    }
+    priority_colors = {
+        "LOW": HexColor("#64748B"),
+        "MEDIUM": HexColor("#2E8B9E"),
+        "HIGH": HexColor("#D97706"),
+        "URGENT": HexColor("#DC2626"),
+    }
+
+    t = {
+        "eyebrow": "OFFICIAL PERFORMANCE REPORT" if en else "تقرير رسمي · لوحة الأداء",
+        "title": "Complaints Statistics Report" if en else "تقرير إحصاءات الشكاوى",
+        "subtitle": (
+            "Actual figures within authorized scope, by submission date"
+            if en
+            else "أرقام فعلية ضمن نطاق الصلاحية، حسب تاريخ تقديم الشكوى"
+        ),
+        "employee": "Prepared by" if en else "إعداد الموظف",
+        "period": "Reporting period" if en else "الفترة الزمنية",
+        "directorate": "Directorate / Scope" if en else "الجهة / النطاق",
+        "all_scope": "All authorized directorates" if en else "كل الهيئات ضمن الصلاحية",
+        "total": "Total Complaints" if en else "إجمالي الشكاوى",
+        "total_foot": "In selected period" if en else "ضمن الفترة المحددة",
+        "resolution": "Resolution Rate" if en else "معدل الحل",
+        "resolution_foot": "Of all complaints" if en else "من إجمالي الشكاوى",
+        "progress": "Average Progress" if en else "متوسط التقدم",
+        "progress_foot": "Average staff estimate" if en else "متوسط تقدير تقدم المعالجة",
+        "by_status": "Complaints by Status" if en else "توزيع الشكاوى حسب الحالة",
+        "by_priority": "Complaints by Priority" if en else "توزيع الشكاوى حسب الأولوية",
+        "by_category": "Complaints by Category" if en else "توزيع الشكاوى حسب التصنيف",
+        "no_data": "No data recorded for this period." if en else "لا توجد بيانات مسجّلة في هذه الفترة.",
+        "generated": "Generated" if en else "تاريخ التصدير",
+        "page": "Page" if en else "صفحة",
+    }
+
+    out = BytesIO()
+    pdf = canvas.Canvas(out, pagesize=A4)
+    width, height = A4
+    margin = 36
+    content_w = width - 2 * margin
+    start_x = (width - margin) if is_rtl else margin
+    end_x = margin if is_rtl else (width - margin)
+    generated_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    page_num = 1
+    y = height - 28
+
+    def draw_footer():
+        pdf.setStrokeColor(border)
+        pdf.setLineWidth(0.7)
+        pdf.line(margin, 38, width - margin, 38)
+        pdf.setFont(FONT_NAME, 8.5)
+        pdf.setFillColor(muted)
+        _draw_aligned(pdf, f"{t['generated']}: {generated_at}", start_x, 24, is_rtl, align="start")
+        _draw_aligned(pdf, f"{t['page']} {page_num}", end_x, 24, is_rtl, align="end")
+
+    def draw_logo(x, top_y, size=44):
+        candidate = Path(logo_path) if logo_path else DEFAULT_LOGO_PATH
+        if candidate.is_file():
+            try:
+                pdf.setFillColor(white)
+                pdf.roundRect(x, top_y - size, size, size, 8, stroke=0, fill=1)
+                pdf.drawImage(
+                    str(candidate),
+                    x + 4,
+                    top_y - size + 4,
+                    width=size - 8,
+                    height=size - 8,
+                    preserveAspectRatio=True,
+                    mask="auto",
+                )
+                return True
+            except Exception:
+                return False
+        # Clean fallback monogram badge if no logo image exists yet
+        pdf.setFillColor(HexColor("#2B6A80"))
+        pdf.roundRect(x, top_y - size, size, size, 8, stroke=0, fill=1)
+        pdf.setFillColor(white)
+        pdf.setFont(FONT_NAME, 18)
+        pdf.drawCentredString(x + size / 2, top_y - size / 2 - 6, shape("ش" if is_rtl else "S"))
+        return True
+
+    def draw_header(first_page=True):
+        nonlocal y
+        banner_h = 84 if first_page else 52
+        banner_y = height - banner_h
+        pdf.setFillColor(brand)
+        pdf.rect(0, banner_y, width, banner_h, stroke=0, fill=1)
+        # Subtle accent strip along the bottom edge of the header
+        pdf.setFillColor(accent)
+        pdf.rect(0, banner_y - 3, width, 3, stroke=0, fill=1)
+
+        if first_page:
+            logo_size = 46
+            logo_x = (width - margin - logo_size) if is_rtl else margin
+            draw_logo(logo_x, height - 19, size=logo_size)
+            text_x = (logo_x - 14) if is_rtl else (logo_x + logo_size + 14)
+
+            pdf.setFillColor(HexColor("#BFE3EB"))
+            pdf.setFont(FONT_NAME, 8.5)
+            _draw_aligned(pdf, t["eyebrow"], text_x, height - 30, is_rtl)
+
+            pdf.setFillColor(white)
+            pdf.setFont(FONT_NAME, 18)
+            _draw_aligned(pdf, t["title"], text_x, height - 53, is_rtl)
+
+            pdf.setFillColor(HexColor("#DCEEF2"))
+            pdf.setFont(FONT_NAME, 9.5)
+            _draw_aligned(pdf, t["subtitle"], text_x, height - 70, is_rtl)
+            y = banner_y - 20
+        else:
+            pdf.setFillColor(white)
+            pdf.setFont(FONT_NAME, 13)
+            _draw_aligned(pdf, t["title"], start_x, height - 32, is_rtl)
+            filters = data.get("filters", {})
+            period_str = f"{filters.get('start_date', '')} – {filters.get('end_date', '')}"
+            pdf.setFillColor(HexColor("#DCEEF2"))
+            pdf.setFont(FONT_NAME, 9)
+            _draw_aligned(pdf, period_str, end_x, height - 32, is_rtl, align="end")
+            y = banner_y - 18
+
+    def ensure_space(needed):
+        nonlocal page_num
+        if y - needed < 52:
+            draw_footer()
+            pdf.showPage()
+            page_num += 1
+            draw_header(first_page=False)
+
+    def draw_section_title(title_text):
+        ensure_space(48)
+        pdf.setFillColor(accent)
+        bar_w = 4
+        bar_x = (width - margin - bar_w) if is_rtl else margin
+        pdf.rect(bar_x, y - 14, bar_w, 16, stroke=0, fill=1)
+        pdf.setFillColor(ink)
+        pdf.setFont(FONT_NAME, 12.5)
+        tx = (bar_x - 8) if is_rtl else (bar_x + bar_w + 8)
+        _draw_aligned(pdf, title_text, tx, y - 11, is_rtl)
+        pdf.setStrokeColor(border)
+        pdf.setLineWidth(0.6)
+        pdf.line(margin, y - 20, width - margin, y - 20)
+
+    def draw_bar_section(title_text, items, color_resolver=None):
+        """items: list of (label, count, color_key)"""
+        nonlocal y
+        ensure_space(70)
+        draw_section_title(title_text)
+        y -= 30
+
+        if not items:
+            pdf.setFont(FONT_NAME, 10)
+            pdf.setFillColor(muted)
+            _draw_aligned(pdf, t["no_data"], start_x, y, is_rtl)
+            y -= 26
+            return
+
+        total_ref = max(data.get("total") or 0, max((c for _, c, _ in items), default=0), 1)
+        max_val = max((c for _, c, _ in items), default=1) or 1
+
+        label_w = 150
+        value_w = 78
+        gap = 12
+        bar_area_w = content_w - label_w - value_w - 2 * gap
+        row_h = 22
+
+        for label_text, count, color_key in items:
+            ensure_space(row_h + 8)
+            pct = (count / total_ref) * 100
+            bar_color = color_resolver(color_key) if color_resolver else accent
+
+            # Row label
+            pdf.setFont(FONT_NAME, 10)
+            pdf.setFillColor(ink)
+            trimmed_label = _truncate(label_text, label_w - 4, 10, stringWidth)
+            _draw_aligned(pdf, trimmed_label, start_x, y - 2, is_rtl)
+
+            # Bar background track
+            if is_rtl:
+                bar_x = margin + value_w + gap
+            else:
+                bar_x = margin + label_w + gap
+            bar_y = y - 5
+            bar_h = 10
+            pdf.setFillColor(track_bg)
+            pdf.roundRect(bar_x, bar_y, bar_area_w, bar_h, 4, stroke=0, fill=1)
+
+            # Filled bar
+            fill_w = max(4, (count / max_val) * bar_area_w) if count > 0 else 0
+            if fill_w > 0:
+                fill_x = (bar_x + bar_area_w - fill_w) if is_rtl else bar_x
+                pdf.setFillColor(bar_color)
+                pdf.roundRect(fill_x, bar_y, fill_w, bar_h, 4, stroke=0, fill=1)
+
+            # Count & percentage
+            pdf.setFont(FONT_NAME, 9.5)
+            pdf.setFillColor(muted)
+            val_text = f"{count}  ({pct:.0f}%)"
+            _draw_aligned(pdf, val_text, end_x, y - 2, is_rtl, align="end")
+
+            y -= row_h
+
+        y -= 14
+
+    # --- Render Page 1 ---
+    draw_header(first_page=True)
+
+    # Metadata strip
+    filters = data.get("filters", {})
+    dir_display = (
+        directorate_name
+        or (str(filters["directorate_id"]) if filters.get("directorate_id") else t["all_scope"])
+    )
+    meta_items = [
+        (t["period"], f"{filters.get('start_date', '')} – {filters.get('end_date', '')}"),
+        (t["directorate"], dir_display),
+        (t["employee"], employee_name or "—"),
     ]
-    for key, count in data["counts_by_status"].items():
-        rows.append(("الحالة: " + STATUS_AR.get(key, key), str(count)))
-    for key, count in data["counts_by_priority"].items():
-        rows.append(("الأولوية: " + PRIORITY_AR.get(key, key), str(count)))
-    for item in data["counts_by_category"]:
-        rows.append(("النوع: " + str(item["label"]), str(item["count"])))
-    return simple_pdf("تقرير الإحصاءات", rows)
+    meta_h = 46
+    pdf.setFillColor(surface)
+    pdf.setStrokeColor(border)
+    pdf.setLineWidth(0.8)
+    pdf.roundRect(margin, y - meta_h, content_w, meta_h, 8, stroke=1, fill=1)
+
+    col_w = content_w / 3
+    for i, (m_label, m_val) in enumerate(meta_items):
+        idx = (2 - i) if is_rtl else i
+        cx = margin + idx * col_w
+        inner_x = (cx + col_w - 14) if is_rtl else (cx + 14)
+        pdf.setFont(FONT_NAME, 8.5)
+        pdf.setFillColor(muted)
+        _draw_aligned(pdf, m_label, inner_x, y - 16, is_rtl)
+        pdf.setFont(FONT_NAME, 10)
+        pdf.setFillColor(ink)
+        _draw_aligned(pdf, _truncate(m_val, col_w - 24, 10, stringWidth), inner_x, y - 34, is_rtl)
+        if i < 2:
+            div_x = margin + (i + 1) * col_w
+            pdf.setStrokeColor(border)
+            pdf.line(div_x, y - 10, div_x, y - meta_h + 10)
+    y -= meta_h + 18
+
+    # 3 KPI Summary Cards
+    cards = [
+        (t["total"], str(data.get("total", 0)), t["total_foot"], True),
+        (t["resolution"], f"{data.get('resolution_rate', 0)}%", t["resolution_foot"], False),
+        (t["progress"], f"{data.get('average_progress', 0)}%", t["progress_foot"], False),
+    ]
+    card_gap = 12
+    card_w = (content_w - 2 * card_gap) / 3
+    card_h = 80
+    for i, (c_title, c_value, c_foot, is_primary) in enumerate(cards):
+        idx = (2 - i) if is_rtl else i
+        cx = margin + idx * (card_w + card_gap)
+        cy = y - card_h
+
+        pdf.setFillColor(brand if is_primary else white)
+        pdf.setStrokeColor(brand if is_primary else border)
+        pdf.setLineWidth(0.9)
+        pdf.roundRect(cx, cy, card_w, card_h, 10, stroke=1, fill=1)
+
+        if not is_primary:
+            pdf.setFillColor(accent)
+            pdf.rect(cx + 10, y - 4, card_w - 20, 3, stroke=0, fill=1)
+
+        text_x = (cx + card_w - 14) if is_rtl else (cx + 14)
+        pdf.setFont(FONT_NAME, 9.5)
+        pdf.setFillColor(HexColor("#D2E9EE") if is_primary else muted)
+        _draw_aligned(pdf, c_title, text_x, y - 22, is_rtl)
+
+        pdf.setFont(FONT_NAME, 22)
+        pdf.setFillColor(white if is_primary else brand)
+        _draw_aligned(pdf, c_value, text_x, y - 50, is_rtl)
+
+        pdf.setFont(FONT_NAME, 8.5)
+        pdf.setFillColor(HexColor("#BFE3EB") if is_primary else muted)
+        _draw_aligned(pdf, c_foot, text_x, y - 68, is_rtl)
+    y -= card_h + 24
+
+    # Breakdowns with horizontal bars
+    status_items = [
+        (_label_status(k, lang), v, k) for k, v in (data.get("counts_by_status") or {}).items()
+    ]
+    draw_bar_section(
+        t["by_status"],
+        status_items,
+        color_resolver=lambda k: status_colors.get(k, accent),
+    )
+
+    priority_items = [
+        (_label_priority(k, lang), v, k) for k, v in (data.get("counts_by_priority") or {}).items()
+    ]
+    draw_bar_section(
+        t["by_priority"],
+        priority_items,
+        color_resolver=lambda k: priority_colors.get(k, accent),
+    )
+
+    category_items = [
+        (str(item.get("label", "")), item.get("count", 0), None)
+        for item in (data.get("counts_by_category") or [])
+    ]
+    draw_bar_section(t["by_category"], category_items)
+
+    # Subtle note box at bottom if room permits
+    if data.get("definitions"):
+        ensure_space(60)
+        note_lines = []
+        for k, v in data["definitions"].items():
+            if not en:
+                note_lines.append(f"• {v}")
+        if note_lines:
+            box_h = 18 + 14 * len(note_lines)
+            pdf.setFillColor(brand_light)
+            pdf.setStrokeColor(border)
+            pdf.roundRect(margin, y - box_h, content_w, box_h, 8, stroke=1, fill=1)
+            pdf.setFont(FONT_NAME, 8.5)
+            pdf.setFillColor(muted)
+            ny = y - 16
+            for nl in note_lines:
+                _draw_aligned(pdf, _truncate(nl, content_w - 24, 8.5, stringWidth), start_x - (10 if is_rtl else -10), ny, is_rtl)
+                ny -= 14
+
+    draw_footer()
+    pdf.save()
+    return out.getvalue()
