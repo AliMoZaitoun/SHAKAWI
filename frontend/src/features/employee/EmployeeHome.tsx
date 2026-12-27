@@ -7,7 +7,13 @@ import type { Complaint } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
 import { UiText } from "../../shared/i18n/UiText";
 import { StaffGate } from "./StaffGate";
-import { ComplaintFilters, EMPTY_FILTERS, STATUS_COLORS, filtersToQuery, type ComplaintFilterValues } from "./ComplaintFilters";
+import {
+  ComplaintFilters,
+  EMPTY_FILTERS,
+  STATUS_COLORS,
+  filtersToQuery,
+  type ComplaintFilterValues,
+} from "./ComplaintFilters";
 import { complaintStatusLabel } from "./permissions";
 
 export function EmployeeHome() {
@@ -40,16 +46,20 @@ function ComplaintList() {
     queryFn: () => api<Complaint[]>("/complaints/"),
     retry: false,
   });
-  const categories = Array.from(new Set((allComplaints.data ?? []).map((c) => c.category).filter(Boolean)));
+  const categories = Array.from(
+    new Set((allComplaints.data ?? []).map((c) => c.category).filter(Boolean)),
+  );
   const [search, setSearch] = useState("");
 
   async function toggleArchive(complaint: Complaint & { is_archived?: boolean }) {
     setActionError("");
     try {
-      await api(`/complaints/${complaint.id}/${complaint.is_archived ? "unarchive" : "archive"}`, { method: "POST" });
+      await api(`/complaints/${complaint.id}/${complaint.is_archived ? "unarchive" : "archive"}`, {
+        method: "POST",
+      });
       await cache.invalidateQueries({ queryKey: ["employee-complaints"] });
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "تعذر تغيير حالة الأرشفة");
+      setActionError(error instanceof Error ? error.message : tText("تعذر تغيير حالة الأرشفة"));
     }
   }
 
@@ -122,7 +132,13 @@ function ComplaintList() {
                   </td>
                   <td>{complaint.category}</td>
                   <td>
-                    <span className="badge" style={{ background: STATUS_COLORS[complaint.status] ?? "#475569", color: "#fff" }}>
+                    <span
+                      className="badge"
+                      style={{
+                        background: STATUS_COLORS[complaint.status] ?? "#475569",
+                        color: "#fff",
+                      }}
+                    >
                       {complaintStatusLabel(complaint.status, lang)}
                     </span>
                   </td>
@@ -132,8 +148,14 @@ function ComplaintList() {
                     <Link className="btn secondary" to={`/employee/complaints/${complaint.id}`}>
                       <UiText source="فتح التفاصيل" />
                     </Link>
-                    <button type="button" className="btn secondary" onClick={() => void toggleArchive(complaint)}>
-                      {(complaint as Complaint & { is_archived?: boolean }).is_archived ? "استعادة" : "أرشفة"}
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      onClick={() => void toggleArchive(complaint)}
+                    >
+                      {(complaint as Complaint & { is_archived?: boolean }).is_archived
+                        ? tText("استعادة")
+                        : tText("أرشفة")}
                     </button>
                   </td>
                 </tr>

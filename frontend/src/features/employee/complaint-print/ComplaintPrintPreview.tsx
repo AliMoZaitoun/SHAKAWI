@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Check, FileText, Printer, RotateCcw, Save, Upload, X } from "lucide-react";
+import type { ChangeEvent } from "react";
+import { Check, FileText, Printer, Save, X } from "lucide-react";
 import { api } from "../../../shared/api/client";
 import { useResource } from "../../../shared/api/hooks";
 import type { Complaint, Directorate } from "../../../shared/api/types";
@@ -20,15 +21,64 @@ export type ComplaintPrintSection =
   | "public_updates"
   | "citizen_contact";
 
+export type ComplaintPrintIdentity = {
+  countryName?: string;
+  entityName?: string;
+  directorateName?: string;
+  systemName?: string;
+  logoUrl?: string;
+};
+
+export type ComplaintPrintPermissions = {
+  /** طباعة اسم المواطن وهاتفه. بدونها يُخفى القسم حتى عن الموظف. */
+  canViewCitizenContact?: boolean;
+  /** القيمة false تخفي تقرير المعالجة. المواطن لا يراه إذا resolution_report_public === false. */
+  canViewResolutionReport?: boolean;
+  /** تشغيل الأقسام وإيقافها. المواطن يبقى على القالب إذا تُركت فارغة. */
+  canToggleSections?: boolean;
+  canSaveDefaults?: boolean;
+  /** اسم المستخدم من الجلسة. لا يُكتَب يدوياً داخل الحوار. */
+  exporterName?: string;
+  /** قائمة سماح من الخادم. ما خارجها لا يُعرض ولا يُطبع. */
+  allowedSections?: ComplaintPrintSection[];
+};
+
+export type ComplaintPrintAttachment = {
+  name?: string | null;
+  file_name?: string | null;
+  filename?: string | null;
+};
+
 type PrintTemplate = {
   titles: Record<string, string>;
   default_sections: string[];
+  identity?: {
+    country_name?: string;
+    entity_name?: string;
+    directorate_name?: string;
+    system_name?: string;
+    logo_url?: string;
+  };
+};
+
+type PrintNote = {
+  id?: string | number;
+  note?: string;
+  created_at?: string;
+  is_internal?: boolean;
+  audience?: string;
+  is_public?: boolean;
 };
 
 type Props = {
   complaint: Complaint;
   audience: "staff" | "citizen";
   canSaveDefaults?: boolean;
+  /** الجلسة الحالية، نفس كائن session الموجود في صفحة الموظف. */
+  session?: unknown;
+  permissions?: ComplaintPrintPermissions;
+  identity?: ComplaintPrintIdentity;
+  attachments?: readonly ComplaintPrintAttachment[];
 };
 
 const SECTION_IDS: ComplaintPrintSection[] = [
@@ -40,6 +90,23 @@ const SECTION_IDS: ComplaintPrintSection[] = [
   "created_at",
   "status",
   "progress",
+  "resolution_report",
+  "public_updates",
+  "citizen_contact",
+];
+
+const FIELD_SECTIONS: ComplaintPrintSection[] = [
+  "tracking_code",
+  "title",
+  "directorate",
+  "category",
+  "created_at",
+  "status",
+  "progress",
+];
+
+const PROSE_SECTIONS: ComplaintPrintSection[] = [
+  "details",
   "resolution_report",
   "public_updates",
   "citizen_contact",
@@ -72,19 +139,88 @@ const SECTION_LABELS: Record<ComplaintPrintSection, string> = {
   citizen_contact: "بيانات التواصل",
 };
 
+const DOCUMENT_TITLE = "إفادة متابعة شكوى";
+
 function isSection(value: string): value is ComplaintPrintSection {
   return SECTION_IDS.includes(value as ComplaintPrintSection);
 }
 
-function safeDate(value: string, lang: string) {
+function clean(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function firstText(...values: unknown[]) {
+  for (const value of values) {
+    const text = clean(value);
+    if (text) return text;
+  }
+  return "";
+}
+
+function textField(source: unknown, keys: string[]) {
+  if (!source || typeof source !== "object") return "";
+  const record = source as Record<string, unknown>;
+  for (const key of keys) {
+    const text = clean(record[key]);
+    if (text) return text;
+  }
+  return "";
+}
+
+function safeImageUrl(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.startsWith("blob:") || trimmed.startsWith("data:")) return "";
+  if (trimmed.startsWith("/")) return trimmed;
+  try {
+    const url = new URL(trimmed, "https://placeholder.local");
+    if (url.protocol === "https:" || url.protocol === "http:") return trimmed;
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+function pad(value: number) {
+  return String(value).padStart(2, "0");
+}
+
+function makeExportNumber(trackingCode: string, now: Date) {
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  const tail =
+    trackingCode
+      .replace(/[^A-Za-z0-9]/g, "")
+      .slice(-6)
+      .toUpperCase() || "000000";
+  return `ص-${stamp}-${tail}`;
+}
+
+function formatOfficialDate(value: string, lang: string, withTime = false) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
+  const locale = lang === "ar" ? "ar" : "en";
   try {
-    return new Intl.DateTimeFormat(lang === "ar" ? "ar" : "en", {
-      dateStyle: "long",
+    const gregorian = new Intl.DateTimeFormat(locale, {
+      calendar: "gregory",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      ...(withTime ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } : {}),
     }).format(date);
+    let hijri = "";
+    try {
+      hijri = new Intl.DateTimeFormat(locale, {
+        calendar: "islamic",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }).format(date);
+    } catch {
+      hijri = "";
+    }
+    if (!hijri) return gregorian;
+    return lang === "ar" ? `${gregorian} م، الموافق ${hijri}` : `${gregorian} (${hijri} AH)`;
   } catch {
-    return date.toLocaleDateString();
+    return date.toLocaleString();
   }
 }
 
@@ -98,48 +234,265 @@ function statusLabel(status: Complaint["status"], tText: (source: string) => str
   return tText(labels[status] ?? status);
 }
 
-export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = false }: Props) {
+function isPublicNote(note: PrintNote) {
+  if (note.is_internal === true) return false;
+  const audience = clean(note.audience).toLowerCase();
+  if (audience === "internal" || audience === "staff" || audience === "private") return false;
+  return (
+    note.is_public === true ||
+    audience === "public" ||
+    audience === "citizen" ||
+    audience === "external"
+  );
+}
+
+function attachmentLabel(item: ComplaintPrintAttachment) {
+  return firstText(item.name, item.file_name, item.filename);
+}
+
+function allowKey(sections: ComplaintPrintSection[] | undefined) {
+  return sections?.join("|") ?? "";
+}
+
+type SessionProfile = {
+  name: string;
+  roleLabel: string;
+  isSystemAdmin: boolean;
+};
+
+function asRecord(value: unknown) {
+  if (!value || typeof value !== "object") return null;
+  return value as Record<string, unknown>;
+}
+
+function personName(record: Record<string, unknown> | null) {
+  if (!record) return "";
+  const direct = firstText(
+    record.full_name,
+    record.fullName,
+    record.display_name,
+    record.displayName,
+    record.name,
+  );
+  if (direct) return direct;
+  const first = firstText(record.first_name, record.firstName, record.given_name);
+  const last = firstText(record.last_name, record.lastName, record.family_name);
+  return [first, last].filter(Boolean).join(" ");
+}
+
+function roleText(record: Record<string, unknown> | null) {
+  if (!record) return "";
+  const role = record.role ?? record.user_role ?? record.role_name ?? record.roleName;
+  if (typeof role === "string") return role.trim();
+  const nested = asRecord(role);
+  return firstText(nested?.name, nested?.label, nested?.code, nested?.slug);
+}
+
+function readSessionProfile(session: unknown): SessionProfile {
+  const root = asRecord(session);
+  const candidates = [
+    root?.user,
+    root?.account,
+    root?.employee,
+    root?.staff,
+    root?.profile,
+    root?.actor,
+    root,
+  ]
+    .map(asRecord)
+    .filter((item): item is Record<string, unknown> => Boolean(item));
+
+  let name = "";
+  let role = "";
+  for (const candidate of candidates) {
+    if (!name) name = personName(candidate);
+    if (!role) role = roleText(candidate);
+  }
+
+  const compact = role.toLowerCase().replace(/[\s-]+/g, "_");
+  const isSystemAdmin =
+    compact === "system_admin" ||
+    compact === "super_admin" ||
+    compact === "superadmin" ||
+    compact.includes("system_admin") ||
+    root?.is_system_admin === true ||
+    root?.isSystemAdmin === true;
+
+  let roleLabel = "";
+  if (isSystemAdmin) roleLabel = "مدير النظام";
+  else if (/[\u0600-\u06FF]/.test(role)) roleLabel = role;
+
+  return { name, roleLabel, isSystemAdmin };
+}
+
+function FieldValue({
+  text,
+  emptyLabel,
+  latin = false,
+  preserve = false,
+}: {
+  text: string;
+  emptyLabel: string;
+  latin?: boolean;
+  preserve?: boolean;
+}) {
+  if (!text.trim()) return <span className="cpp-empty">{emptyLabel}</span>;
+  if (latin) {
+    return (
+      <span className="cpp-latin" dir="ltr" translate="no">
+        {text}
+      </span>
+    );
+  }
+  return <span className={preserve ? "cpp-preserve" : undefined}>{text}</span>;
+}
+
+export function ComplaintPrintPreview({
+  complaint,
+  audience,
+  canSaveDefaults = false,
+  session,
+  permissions,
+  identity,
+  attachments,
+}: Props) {
   const { lang, tText } = useI18n();
   const branding = useBranding();
   const directorates = useResource<Directorate[]>("/directorates", lang);
   const dialogId = useId();
   const titleInputId = useId();
-  const logoInputId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const initializedTemplate = useRef(false);
+  const titleDirty = useRef(false);
   const [isOpen, setIsOpen] = useState(false);
   const [template, setTemplate] = useState<PrintTemplate>({
     titles: {},
     default_sections: FALLBACK_SECTIONS,
   });
+  const [templateIdentity, setTemplateIdentity] = useState<ComplaintPrintIdentity>({});
   const [selectedSections, setSelectedSections] =
     useState<ComplaintPrintSection[]>(FALLBACK_SECTIONS);
-  const [titleOverride, setTitleOverride] = useState("");
-  const [customLogoUrl, setCustomLogoUrl] = useState("");
-  const [logoNotice, setLogoNotice] = useState("");
+  const [templateTitleDraft, setTemplateTitleDraft] = useState("");
   const [saveNotice, setSaveNotice] = useState("");
+  const [saveTone, setSaveTone] = useState<"success" | "error" | "">("");
   const [savingDefaults, setSavingDefaults] = useState(false);
+  const [exportNumber, setExportNumber] = useState("");
+  const [exportedAt, setExportedAt] = useState("");
 
   const direction = lang === "ar" ? "rtl" : "ltr";
-  const filteredNotes = useMemo(
+  const emptyLabel = tText("لا يوجد");
+  const profile = useMemo(() => readSessionProfile(session), [session]);
+  const isAdmin = Boolean(canSaveDefaults || permissions?.canSaveDefaults || profile.isSystemAdmin);
+  const canToggle = permissions?.canToggleSections ?? audience === "staff";
+  const exporterName = firstText(permissions?.exporterName, profile.name);
+  const exporterRole = profile.roleLabel;
+  const resolutionIsPublic = (complaint as { resolution_report_public?: boolean })
+    .resolution_report_public;
+
+  const permittedSections = useMemo(() => {
+    const allow = permissions?.allowedSections;
+    return SECTION_IDS.filter((section) => {
+      if (allow && !allow.includes(section)) return false;
+      if (section === "citizen_contact") {
+        if (audience !== "staff") return false;
+        if (permissions?.canViewCitizenContact === false) return false;
+        if (permissions?.canViewCitizenContact === true) return true;
+        if (allow?.includes("citizen_contact")) return true;
+        return isAdmin;
+      }
+      if (section === "resolution_report") {
+        if (permissions?.canViewResolutionReport === false) return false;
+        if (audience === "citizen" && resolutionIsPublic === false) return false;
+      }
+      return true;
+    });
+  }, [
+    allowKey(permissions?.allowedSections),
+    audience,
+    isAdmin,
+    permissions?.canViewCitizenContact,
+    permissions?.canViewResolutionReport,
+    resolutionIsPublic,
+  ]);
+
+  const permittedRef = useRef(permittedSections);
+  permittedRef.current = permittedSections;
+
+  const activeSections = useMemo(
     () =>
-      (complaint.notes ?? []).filter((note) => !note.is_internal && note.audience !== "internal"),
+      SECTION_IDS.filter(
+        (section) => selectedSections.includes(section) && permittedSections.includes(section),
+      ),
+    [permittedSections, selectedSections],
+  );
+
+  const publicNotes = useMemo(
+    () => ((complaint.notes ?? []) as PrintNote[]).filter(isPublicNote),
     [complaint.notes],
   );
+
+  const directorateList = Array.isArray(directorates.data) ? directorates.data : [];
   const directorateName =
-    directorates.data?.find((item) => item.id === complaint.directorate_id)?.hierarchy_path ??
-    directorates.data?.find((item) => item.id === complaint.directorate_id)?.name ??
+    directorateList.find((item) => item.id === complaint.directorate_id)?.hierarchy_path ??
+    directorateList.find((item) => item.id === complaint.directorate_id)?.name ??
     "";
-  const printableSections = useMemo(
-    () =>
-      selectedSections.filter((section) => section !== "citizen_contact" || audience === "staff"),
-    [audience, selectedSections],
+
+  const brandingIdentity = useMemo<ComplaintPrintIdentity>(
+    () => ({
+      countryName: textField(branding, ["country_name", "countryName"]),
+      entityName: textField(branding, [
+        "entity_name",
+        "entityName",
+        "organization_name",
+        "organizationName",
+        "name",
+      ]),
+      directorateName: textField(branding, ["directorate_name", "directorateName"]),
+      systemName: textField(branding, ["system_name", "systemName"]),
+      logoUrl: textField(branding, ["logo_url", "logoUrl"]),
+    }),
+    [branding],
   );
-  const logoSource = customLogoUrl || branding?.logo_url || "";
-  const effectiveTitle =
-    titleOverride.trim() || template.titles[lang] || template.titles.en || tText("ملخص الشكوى");
+
+  const countryName = firstText(
+    identity?.countryName,
+    templateIdentity.countryName,
+    brandingIdentity.countryName,
+  );
+  const entityName = firstText(
+    identity?.entityName,
+    templateIdentity.entityName,
+    brandingIdentity.entityName,
+  );
+  const orgUnitName = firstText(
+    identity?.directorateName,
+    templateIdentity.directorateName,
+    brandingIdentity.directorateName,
+  );
+  const systemName =
+    firstText(identity?.systemName, templateIdentity.systemName, brandingIdentity.systemName) ||
+    tText("نظام الشكاوى الإلكتروني");
+  const logoSource = safeImageUrl(
+    firstText(identity?.logoUrl, templateIdentity.logoUrl, brandingIdentity.logoUrl),
+  );
+  const documentTitle = isAdmin
+    ? firstText(templateTitleDraft, template.titles[lang], template.titles.en) ||
+      tText(DOCUMENT_TITLE)
+    : firstText(template.titles[lang], template.titles.en) || tText(DOCUMENT_TITLE);
+
+  const attachmentNames = (
+    attachments ??
+    (complaint as { attachments?: ComplaintPrintAttachment[] }).attachments ??
+    []
+  )
+    .map(attachmentLabel)
+    .filter(Boolean);
+
+  useEffect(() => {
+    titleDirty.current = false;
+  }, [lang]);
 
   useEffect(() => {
     let mounted = true;
@@ -150,24 +503,27 @@ export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = f
           ? result.default_sections.filter(isSection)
           : FALLBACK_SECTIONS;
         const safeTitles = result.titles && typeof result.titles === "object" ? result.titles : {};
+        const remoteIdentity = result.identity;
         setTemplate({ titles: safeTitles, default_sections: safeSections });
+        setTemplateIdentity({
+          countryName: clean(remoteIdentity?.country_name),
+          entityName: clean(remoteIdentity?.entity_name),
+          directorateName: clean(remoteIdentity?.directorate_name),
+          systemName: clean(remoteIdentity?.system_name),
+          logoUrl: clean(remoteIdentity?.logo_url),
+        });
+        if (!titleDirty.current) setTemplateTitleDraft(clean(safeTitles[lang]));
         if (!initializedTemplate.current) {
-          const initial = safeSections.length ? safeSections : FALLBACK_SECTIONS;
-          setSelectedSections(
-            audience === "citizen"
-              ? initial.filter((section) => section !== "citizen_contact")
-              : initial,
-          );
+          const source = safeSections.length ? safeSections : FALLBACK_SECTIONS;
+          const allowed = permittedRef.current;
+          setSelectedSections(source.filter((section) => allowed.includes(section)));
           initializedTemplate.current = true;
         }
       })
       .catch(() => {
         if (!initializedTemplate.current) {
-          setSelectedSections(
-            audience === "citizen"
-              ? FALLBACK_SECTIONS.filter((section) => section !== "citizen_contact")
-              : FALLBACK_SECTIONS,
-          );
+          const allowed = permittedRef.current;
+          setSelectedSections(FALLBACK_SECTIONS.filter((section) => allowed.includes(section)));
           initializedTemplate.current = true;
         }
       });
@@ -177,10 +533,10 @@ export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = f
   }, [audience, lang]);
 
   useEffect(() => {
-    return () => {
-      if (customLogoUrl) URL.revokeObjectURL(customLogoUrl);
-    };
-  }, [customLogoUrl]);
+    setSelectedSections((current) =>
+      current.filter((section) => permittedSections.includes(section)),
+    );
+  }, [permittedSections]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -218,13 +574,16 @@ export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = f
   }, [isOpen]);
 
   function openDialog() {
-    setIsOpen(true);
+    const now = new Date();
+    setExportedAt(now.toISOString());
+    setExportNumber(makeExportNumber(complaint.tracking_code || "", now));
     setSaveNotice("");
-    setLogoNotice("");
+    setSaveTone("");
+    setIsOpen(true);
   }
 
   function toggleSection(section: ComplaintPrintSection) {
-    if (section === "citizen_contact" && audience === "citizen") return;
+    if (!canToggle || !permittedSections.includes(section)) return;
     setSelectedSections((current) =>
       current.includes(section)
         ? current.filter((item) => item !== section)
@@ -232,43 +591,36 @@ export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = f
     );
   }
 
-  function handleLogoSelection(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    setLogoNotice("");
-    if (!file) return;
-    const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
-    if (!allowedTypes.includes(file.type)) {
-      setLogoNotice(tText("اختر ملف PNG أو JPEG أو WebP."));
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      setLogoNotice(tText("يجب ألا يتجاوز حجم الشعار 2 ميغابايت."));
-      return;
-    }
-    setCustomLogoUrl(URL.createObjectURL(file));
+  function handleTemplateTitle(event: ChangeEvent<HTMLInputElement>) {
+    titleDirty.current = true;
+    setTemplateTitleDraft(event.target.value);
   }
 
   async function saveDefaults() {
     setSavingDefaults(true);
     setSaveNotice("");
+    setSaveTone("");
     try {
-      const titles = { ...template.titles, [lang]: effectiveTitle };
+      const titles = {
+        ...template.titles,
+        [lang]: firstText(templateTitleDraft) || tText(DOCUMENT_TITLE),
+      };
+      const default_sections = SECTION_IDS.filter(
+        (section) => selectedSections.includes(section) && permittedSections.includes(section),
+      );
       await api("/admin/settings/print-template", {
         method: "PUT",
         language: lang,
-        body: {
-          titles,
-          default_sections: selectedSections,
-        },
+        body: { titles, default_sections },
       });
-      setTemplate((current) => ({ ...current, titles }));
-      setTitleOverride("");
-      setSaveNotice(tText("تم حفظ الإعدادات الافتراضية."));
+      setTemplate((current) => ({ ...current, titles, default_sections }));
+      setTemplateTitleDraft(titles[lang] === tText(DOCUMENT_TITLE) ? "" : titles[lang]);
+      titleDirty.current = false;
+      setSaveTone("success");
+      setSaveNotice(tText("تم حفظ عنوان القالب والأقسام الافتراضية."));
     } catch (error) {
-      setSaveNotice(
-        error instanceof Error ? error.message : tText("تعذر حفظ الإعدادات الافتراضية."),
-      );
+      setSaveTone("error");
+      setSaveNotice(error instanceof Error ? error.message : tText("تعذر حفظ القالب الافتراضي."));
     } finally {
       setSavingDefaults(false);
     }
@@ -278,112 +630,106 @@ export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = f
     return tText(SECTION_LABELS[section]);
   }
 
-  function renderSection(section: ComplaintPrintSection) {
-    const heading = sectionLabel(section);
+  function fieldText(section: ComplaintPrintSection) {
     switch (section) {
       case "tracking_code":
-        return (
-          <section className="cpp-print-section cpp-code-section" key={section}>
-            <h2>{heading}</h2>
-            <p className="cpp-tracking-code" dir="ltr">
-              {complaint.tracking_code}
-            </p>
-          </section>
-        );
+        return complaint.tracking_code || "";
       case "title":
-        return (
-          <section className="cpp-print-section" key={section}>
-            <h2>{heading}</h2>
-            <p>{complaint.title || "—"}</p>
-          </section>
-        );
-      case "details":
-        return (
-          <section className="cpp-print-section" key={section}>
-            <h2>{heading}</h2>
-            <p className="cpp-preserve-lines">{complaint.details || "—"}</p>
-          </section>
-        );
+        return complaint.title || "";
       case "directorate":
-        return (
-          <section className="cpp-print-section" key={section}>
-            <h2>{heading}</h2>
-            <p>{directorateName || "—"}</p>
-          </section>
-        );
+        return directorateName;
       case "category":
-        return (
-          <section className="cpp-print-section" key={section}>
-            <h2>{heading}</h2>
-            <p>{complaint.category || "—"}</p>
-          </section>
-        );
+        return complaint.category ? tText(complaint.category) : "";
       case "created_at":
-        return (
-          <section className="cpp-print-section" key={section}>
-            <h2>{heading}</h2>
-            <p>{safeDate(complaint.created_at, lang)}</p>
-          </section>
-        );
+        return complaint.created_at ? formatOfficialDate(complaint.created_at, lang, true) : "";
       case "status":
-        return (
-          <section className="cpp-print-section" key={section}>
-            <h2>{heading}</h2>
-            <p>{statusLabel(complaint.status, tText)}</p>
-          </section>
-        );
+        return statusLabel(complaint.status, tText);
       case "progress":
-        return (
-          <section className="cpp-print-section" key={section}>
-            <h2>{heading}</h2>
-            <p>{`${Math.max(0, Math.min(100, Number(complaint.progress) || 0))}%`}</p>
-          </section>
-        );
-      case "resolution_report":
-        if (!complaint.resolution_report?.trim()) return null;
-        return (
-          <section className="cpp-print-section" key={section}>
-            <h2>{heading}</h2>
-            <p className="cpp-preserve-lines">{complaint.resolution_report}</p>
-          </section>
-        );
-      case "public_updates":
-        if (!filteredNotes.length) return null;
-        return (
-          <section className="cpp-print-section" key={section}>
-            <h2>{heading}</h2>
-            <div className="cpp-updates">
-              {filteredNotes.map((note) => (
-                <article className="cpp-update" key={note.id}>
-                  <p className="cpp-preserve-lines">{note.note}</p>
-                  <time>{safeDate(note.created_at, lang)}</time>
-                </article>
-              ))}
-            </div>
-          </section>
-        );
-      case "citizen_contact": {
-        if (audience !== "staff") return null;
-        const citizenName = [complaint.citizen?.first_name, complaint.citizen?.last_name]
-          .filter(Boolean)
-          .join(" ");
-        return (
-          <section className="cpp-print-section" key={section}>
-            <h2>{heading}</h2>
-            <p className="cpp-preserve-lines">
-              {[citizenName, complaint.citizen?.phone].filter(Boolean).join("\n") || "—"}
-            </p>
-          </section>
-        );
-      }
+        return `${Math.max(0, Math.min(100, Number(complaint.progress) || 0))}%`;
+      default:
+        return "";
     }
   }
 
+  function renderProse(section: ComplaintPrintSection) {
+    const heading = sectionLabel(section);
+    if (section === "details") {
+      return (
+        <section className="cpp-prose" key={section}>
+          <h2>{heading}</h2>
+          <p className="cpp-preserve">
+            <FieldValue text={complaint.details || ""} emptyLabel={emptyLabel} preserve />
+          </p>
+        </section>
+      );
+    }
+    if (section === "resolution_report") {
+      return (
+        <section className="cpp-prose" key={section}>
+          <h2>{heading}</h2>
+          <p className="cpp-preserve">
+            <FieldValue text={complaint.resolution_report || ""} emptyLabel={emptyLabel} preserve />
+          </p>
+        </section>
+      );
+    }
+    if (section === "public_updates") {
+      return (
+        <section className="cpp-prose" key={section}>
+          <h2>{heading}</h2>
+          {publicNotes.length === 0 ? (
+            <p className="cpp-empty">{emptyLabel}</p>
+          ) : (
+            <div className="cpp-updates">
+              {publicNotes.map((note, index) => (
+                <article className="cpp-update" key={note.id ?? index}>
+                  <p className="cpp-preserve">
+                    <FieldValue text={note.note || ""} emptyLabel={emptyLabel} preserve />
+                  </p>
+                  <time>
+                    {note.created_at ? formatOfficialDate(note.created_at, lang, true) : emptyLabel}
+                  </time>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      );
+    }
+    const citizenName = [complaint.citizen?.first_name, complaint.citizen?.last_name]
+      .filter(Boolean)
+      .join(" ");
+    const phone = clean(complaint.citizen?.phone);
+    return (
+      <section className="cpp-prose" key={section}>
+        <h2>{heading}</h2>
+        <dl className="cpp-contact-list">
+          <div>
+            <dt>{tText("الاسم")}</dt>
+            <dd>
+              <FieldValue text={citizenName} emptyLabel={emptyLabel} />
+            </dd>
+          </div>
+          <div>
+            <dt>{tText("الهاتف")}</dt>
+            <dd>
+              <FieldValue text={phone} emptyLabel={emptyLabel} latin />
+            </dd>
+          </div>
+        </dl>
+      </section>
+    );
+  }
+
+  const fieldSections = FIELD_SECTIONS.filter((section) => activeSections.includes(section));
+  const proseSections = PROSE_SECTIONS.filter((section) => activeSections.includes(section));
+  const lockedSections = activeSections;
+
   return (
-    <div className="cpp-root" dir={direction}>
+    <div className="cpp-root" data-open={isOpen ? "true" : "false"} dir={direction}>
       <button className="cpp-open-button" type="button" onClick={openDialog}>
         <Printer size={17} aria-hidden="true" />
-        <span>{tText("معاينة وطباعة")}</span>
+        <span>{tText("طباعة الإفادة")}</span>
       </button>
 
       {isOpen && (
@@ -394,6 +740,7 @@ export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = f
           }}
         >
           <div
+            aria-describedby={`${dialogId}-description`}
             aria-labelledby={`${dialogId}-heading`}
             aria-modal="true"
             className="cpp-dialog"
@@ -407,8 +754,12 @@ export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = f
                   <FileText size={19} aria-hidden="true" />
                 </span>
                 <div>
-                  <h2 id={`${dialogId}-heading`}>{tText("إعداد ملخص للطباعة")}</h2>
-                  <p>{tText("اختر ما تريد تضمينه في نسخة واضحة قابلة للمشاركة.")}</p>
+                  <h2 id={`${dialogId}-heading`}>{tText("إخراج إفادة رسمية")}</h2>
+                  <p id={`${dialogId}-description`}>
+                    {tText(
+                      "تُطبع وفق القالب المعتمد وصلاحية المُخرج، من غير شعار أو عنوان يُغيَّران لهذه الشكوى.",
+                    )}
+                  </p>
                 </div>
               </div>
               <button
@@ -423,93 +774,92 @@ export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = f
             </header>
 
             <div className="cpp-dialog-body">
-              <aside className="cpp-controls" aria-label={tText("إعدادات المعاينة")}>
-                <label className="cpp-field-label" htmlFor={titleInputId}>
-                  {tText("عنوان الملخص")}
-                </label>
-                <input
-                  className="cpp-text-input"
-                  id={titleInputId}
-                  maxLength={120}
-                  onChange={(event) => setTitleOverride(event.target.value)}
-                  placeholder={template.titles[lang] || tText("ملخص الشكوى")}
-                  value={titleOverride}
-                />
-
-                <fieldset className="cpp-section-fieldset">
-                  <legend>{tText("الأقسام")}</legend>
-                  <div className="cpp-section-list">
-                    {SECTION_IDS.filter(
-                      (section) => section !== "citizen_contact" || audience === "staff",
-                    ).map((section) => (
-                      <label className="cpp-check-row" key={section}>
-                        <input
-                          checked={selectedSections.includes(section)}
-                          onChange={() => toggleSection(section)}
-                          type="checkbox"
-                        />
-                        <span className="cpp-checkmark" aria-hidden="true">
-                          <Check size={13} />
-                        </span>
-                        <span>{sectionLabel(section)}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-
-                <div className="cpp-logo-control">
-                  <div className="cpp-logo-copy">
-                    <strong>{tText("شعار النسخة المطبوعة")}</strong>
-                    <span>{tText("اختياري · يبقى هذا الملف على جهازك فقط")}</span>
-                  </div>
-                  <label className="cpp-upload-button" htmlFor={logoInputId}>
-                    <Upload size={15} aria-hidden="true" />
-                    {tText("اختيار صورة")}
-                  </label>
-                  <input
-                    accept="image/png,image/jpeg,image/webp"
-                    className="cpp-visually-hidden"
-                    id={logoInputId}
-                    onChange={handleLogoSelection}
-                    type="file"
-                  />
-                  {logoSource && (
-                    <div className="cpp-logo-preview">
-                      <img src={logoSource} alt={tText("معاينة الشعار")} />
-                      {customLogoUrl && (
-                        <button
-                          className="cpp-clear-logo"
-                          onClick={() => setCustomLogoUrl("")}
-                          type="button"
-                        >
-                          <RotateCcw size={14} aria-hidden="true" />
-                          {tText("استخدام شعار المنصة")}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {logoNotice && (
-                    <p className="cpp-inline-notice" role="alert">
-                      {logoNotice}
-                    </p>
-                  )}
+              <aside className="cpp-controls" aria-label={tText("إعدادات الإفادة")}>
+                <div className="cpp-identity-note">
+                  <strong>{tText("ترويسة الجهة")}</strong>
+                  <span>{entityName || systemName}</span>
+                  <span>
+                    {tText("الشعار يُؤخذ من إعدادات الجهة فقط، ولا يُرفع من هذه الشاشة.")}
+                  </span>
                 </div>
 
-                {canSaveDefaults && (
+                {isAdmin && (
+                  <div className="cpp-title-field">
+                    <label className="cpp-field-label" htmlFor={titleInputId}>
+                      {tText("عنوان القالب")}
+                    </label>
+                    <input
+                      autoComplete="off"
+                      className="cpp-text-input"
+                      id={titleInputId}
+                      maxLength={120}
+                      onChange={handleTemplateTitle}
+                      placeholder={tText(DOCUMENT_TITLE)}
+                      value={templateTitleDraft}
+                    />
+                    <p className="cpp-help">{tText("عنوان نوع الوثيقة، وليس عنوان هذه الشكوى.")}</p>
+                  </div>
+                )}
+
+                {canToggle ? (
+                  <fieldset className="cpp-section-fieldset">
+                    <legend>{tText("الأقسام")}</legend>
+                    <div className="cpp-section-list">
+                      {permittedSections.map((section) => (
+                        <label className="cpp-check-row" key={section}>
+                          <input
+                            checked={activeSections.includes(section)}
+                            onChange={() => toggleSection(section)}
+                            type="checkbox"
+                          />
+                          <span className="cpp-checkmark" aria-hidden="true">
+                            <Check size={13} />
+                          </span>
+                          <span>{sectionLabel(section)}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="cpp-help">
+                      {tText(
+                        "الأقسام الحساسة لا تظهر إلا إذا كانت داخل صلاحيتك. رمز المتابعة يبقى في قيد الموضوع.",
+                      )}
+                    </p>
+                  </fieldset>
+                ) : (
+                  <div className="cpp-locked-block">
+                    <h3>{tText("محتوى النسخة المعتمدة")}</h3>
+                    <ul className="cpp-locked-list">
+                      {lockedSections.map((section) => (
+                        <li key={section}>{sectionLabel(section)}</li>
+                      ))}
+                    </ul>
+                    <p className="cpp-help">
+                      {tText("الأقسام مثبتة في القالب، ولا يمكن تغييرها من هذه الشاشة.")}
+                    </p>
+                  </div>
+                )}
+
+                {isAdmin && (
                   <div className="cpp-default-save">
                     <button
                       className="cpp-save-button"
-                      disabled={savingDefaults || selectedSections.length === 0}
+                      disabled={savingDefaults || activeSections.length === 0}
                       onClick={() => void saveDefaults()}
                       type="button"
                     >
                       <Save size={16} aria-hidden="true" />
-                      {savingDefaults
-                        ? tText("جارٍ الحفظ…")
-                        : tText("حفظ اختيارات الأقسام كافتراضي")}
+                      {savingDefaults ? tText("جارٍ الحفظ…") : tText("حفظ القالب الافتراضي")}
                     </button>
+                    <p className="cpp-help">
+                      {tText(
+                        "يُحفظ عنوان الإفادة والأقسام فقط. لا يُحفظ محتوى الشكوى ولا أي شعار.",
+                      )}
+                    </p>
                     {saveNotice && (
-                      <p className="cpp-inline-notice" role="status">
+                      <p
+                        className={`cpp-inline-notice ${saveTone === "success" ? "is-success" : "is-error"}`}
+                        role="status"
+                      >
                         {saveNotice}
                       </p>
                     )}
@@ -519,12 +869,15 @@ export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = f
 
               <main className="cpp-preview-area">
                 <div className="cpp-preview-caption">
-                  <span>{tText("معاينة النسخة")}</span>
-                  <span>{tText("نسخة للمشاركة")}</span>
+                  <span>{tText("معاينة الإفادة")}</span>
+                  <span>{tText("نسخة غير مختومة")}</span>
                 </div>
-                <article className="cpp-print-sheet" dir={direction}>
-                  <header className="cpp-document-header">
-                    <div className="cpp-document-brand">
+                <article className="cpp-print-sheet" dir={direction} lang={lang}>
+                  <p className="cpp-watermark" aria-hidden="true">
+                    {tText("نسخة غير مختومة")}
+                  </p>
+                  <header className="cpp-letterhead">
+                    <div className="cpp-letterhead-brand">
                       {logoSource ? (
                         <img className="cpp-document-logo" src={logoSource} alt="" />
                       ) : (
@@ -533,38 +886,138 @@ export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = f
                         </span>
                       )}
                       <div>
-                        <strong>{tText("خدمة الشكاوى")}</strong>
-                        <span>{tText("ملخص متابعة")}</span>
+                        {countryName && <span className="cpp-country">{countryName}</span>}
+                        {entityName && <strong>{entityName}</strong>}
+                        {orgUnitName && <span>{orgUnitName}</span>}
+                        <span>{systemName}</span>
                       </div>
                     </div>
-                    <span className="cpp-document-date">
-                      {safeDate(new Date().toISOString(), lang)}
-                    </span>
+                    <div className="cpp-letterhead-meta">
+                      <span>{tText("للاستخدام الرسمي")}</span>
+                      <span className="cpp-latin" dir="ltr" translate="no">
+                        {exportNumber}
+                      </span>
+                    </div>
                   </header>
-                  <div className="cpp-document-rule" />
-                  <h1>{effectiveTitle}</h1>
-                  <div className="cpp-document-content">
-                    {printableSections.map(renderSection)}
-                    {printableSections.length === 0 && (
-                      <p className="cpp-no-sections">
-                        {tText("اختر قسمًا واحدًا على الأقل للمعاينة.")}
-                      </p>
+                  <div className="cpp-letterhead-rule" />
+
+                  <h1>{documentTitle}</h1>
+                  <p className="cpp-subject">
+                    <span className="cpp-subject-label">{tText("الموضوع")}</span>
+                    <span>{tText("متابعة الشكوى رقم")}</span>
+                    <FieldValue
+                      text={complaint.tracking_code || ""}
+                      emptyLabel={emptyLabel}
+                      latin
+                    />
+                  </p>
+
+                  <dl className="cpp-identity-grid">
+                    <div>
+                      <dt>{tText("رقم الإخراج")}</dt>
+                      <dd>
+                        <FieldValue text={exportNumber} emptyLabel={emptyLabel} latin />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{tText("تاريخ الإخراج")}</dt>
+                      <dd>
+                        {exportedAt ? formatOfficialDate(exportedAt, lang, true) : emptyLabel}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {fieldSections.length > 0 && (
+                    <>
+                      <h2 className="cpp-block-title">{tText("بيانات الشكوى")}</h2>
+                      <table className="cpp-data-table">
+                        <tbody>
+                          {fieldSections.map((section) => (
+                            <tr key={section}>
+                              <th scope="row">{sectionLabel(section)}</th>
+                              <td>
+                                <FieldValue
+                                  text={fieldText(section)}
+                                  emptyLabel={emptyLabel}
+                                  latin={section === "tracking_code" || section === "progress"}
+                                />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </>
+                  )}
+
+                  {proseSections.map(renderProse)}
+
+                  {activeSections.length === 0 && (
+                    <p className="cpp-no-sections">
+                      {tText("لا توجد بيانات مشمولة في هذه الإفادة.")}
+                    </p>
+                  )}
+
+                  <section className="cpp-prose cpp-attachments">
+                    <h2>{tText("المرفقات")}</h2>
+                    {attachmentNames.length === 0 ? (
+                      <p className="cpp-empty">{tText("لا يوجد مرفقات")}</p>
+                    ) : (
+                      <ol>
+                        {attachmentNames.map((name, index) => (
+                          <li key={`${name}-${index}`}>{name}</li>
+                        ))}
+                      </ol>
                     )}
-                  </div>
-                  <footer className="cpp-document-footer">
-                    <span>{tText("أُعد هذا الملخص من خدمة الشكاوى.")}</span>
-                    <span>{tText("للمتابعة، استخدم رمز المتابعة الخاص بك.")}</span>
+                    <p className="cpp-attachment-note">
+                      {tText("أسماء المرفقات للعلم فقط، والملفات نفسها غير مضمّنة في هذه النسخة.")}
+                    </p>
+                  </section>
+
+                  <section className="cpp-signoff" aria-label={tText("التوقيع والختم")}>
+                    <div>
+                      <h2>{tText("المُعد")}</h2>
+                      <p>{exporterName || tText("غير معرّف في الجلسة")}</p>
+                      {exporterRole ? <span>{tText(exporterRole)}</span> : null}
+                      <span>
+                        {exporterName
+                          ? tText("من حساب الجلسة الحالية")
+                          : tText("لم تُمرَّر الجلسة إلى الطباعة")}
+                      </span>
+                    </div>
+                    <div>
+                      <h2>{tText("التوقيع")}</h2>
+                      <br />
+                      <span className="cpp-sign-line" />
+                    </div>
+                    {/* <div>
+                      <h2>{tText("الختم")}</h2>
+                      <span className="cpp-stamp-box">{tText("مكان الختم")}</span>
+                    </div> */}
+                  </section>
+
+                  <footer className="cpp-legal">
+                    <p>
+                      {tText(
+                        "أُخرجت هذه الإفادة آلياً من النظام للعلم بمتابعة الشكوى، ولا تُعد صورة طبق الأصل ولا منتجة لآثارها الرسمية إلا بعد توقيعها وختمها من الجهة المختصة.",
+                      )}
+                    </p>
+                    <p>
+                      <span>{tText("المُخرج")}: </span>
+                      <span>{exporterName || tText("غير معرّف في الجلسة")}</span>
+                    </p>
+                    <p>{tText("لم تُدرج الملاحظات الداخلية ولا ملفات الشكوى.")}</p>
+                    <p>
+                      {tText(
+                        "ما لم يظهر من الأقسام فهو خارج القالب المعتمد أو خارج صلاحية المُخرج.",
+                      )}
+                    </p>
                   </footer>
                 </article>
               </main>
             </div>
 
             <footer className="cpp-dialog-footer">
-              <p>
-                {tText(
-                  "تتضمن النسخة التحديثات العامة فقط، ولا تتضمن الملاحظات الداخلية أو الملفات.",
-                )}
-              </p>
+              <p>{tText("النسخة غير مختومة. التحديثات الداخلية والملفات لا تُطبع.")}</p>
               <div className="cpp-actions">
                 <button
                   className="cpp-cancel-button"
@@ -573,17 +1026,13 @@ export function ComplaintPrintPreview({ complaint, audience, canSaveDefaults = f
                 >
                   {tText("إغلاق")}
                 </button>
-                <button
-                  className="cpp-print-button"
-                  disabled={!printableSections.length}
-                  onClick={() => window.print()}
-                  type="button"
-                >
+                <button className="cpp-print-button" onClick={() => window.print()} type="button">
                   <Printer size={16} aria-hidden="true" />
-                  {tText("طباعة الملخص")}
+                  {tText("طباعة الإفادة")}
                 </button>
               </div>
             </footer>
+            <p className="cpp-page-number" aria-hidden="true" />
           </div>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Download } from "lucide-react";
@@ -109,6 +109,13 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
     !!transferId,
   );
 
+  const currentDirectorateId = complaintQuery.data?.directorate_id;
+  const hasTransferTargets = useMemo(() => {
+    if (!currentDirectorateId) return false;
+    const list = directorates.data ?? [];
+    return list.some((dir) => dir.id !== currentDirectorateId);
+  }, [directorates.data, currentDirectorateId]);
+
   if (complaintQuery.isLoading) return <div className="skeleton" />;
   if (complaintQuery.error) {
     return (
@@ -173,7 +180,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
           audience="staff"
           canSaveDefaults={hasGlobalPermission(session, "branding.manage")}
         />
-        <button
+        {/* <button
           type="button"
           className="btn secondary"
           onClick={() =>
@@ -184,17 +191,18 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
           }
         >
           <Download size={15} /> تنزيل الشكوى PDF
-        </button>
+        </button> */}
         {hasPermission(session, "complaints.notes.create", complaint.directorate_id) && (
           <button type="button" className="btn secondary" onClick={() => setDialog("note")}>
             إضافة ملاحظة
           </button>
         )}
-        {hasPermission(session, "complaints.transfer", complaint.directorate_id) && (
-          <button type="button" className="btn secondary" onClick={() => setDialog("transfer")}>
-            نقل الشكوى
-          </button>
-        )}
+        {hasPermission(session, "complaints.transfer", complaint.directorate_id) &&
+          hasTransferTargets && (
+            <button type="button" className="btn secondary" onClick={() => setDialog("transfer")}>
+              نقل الشكوى
+            </button>
+          )}
         {(hasPermission(session, "evidence.read", complaint.directorate_id) ||
           hasPermission(session, "evidence.request", complaint.directorate_id) ||
           hasPermission(session, "public.review", complaint.directorate_id)) && (

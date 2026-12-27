@@ -361,6 +361,13 @@ export const english: Record<string, string> = {
     "Arabic is the base language and cannot be deleted. Choose a record and language to view or save a translation.",
   "حذف الترجمة": "Delete translation",
   "لغة جديدة": "New language",
+  "بحث باسم المديرية": "Search by directorate name",
+  "اكتب اسم المديرية": "Enter directorate name",
+  "فلترة حسب المديرية الأب": "Filter by parent directorate",
+  "حالة الانتهاء": "Status",
+  "الرابط العام": "Public link",
+  "فتح الصفحة العامة": "Open public page",
+  "تنزيل QR": "Download QR",
   "اسم الدخول": "Username",
   عام: "Global",
   "احتفظ برمز المتابعة الخاص. لا يمكن استعادته من هذه الصفحة.":
@@ -809,6 +816,212 @@ export const english: Record<string, string> = {
 
   "إيصال / محفوظ": "RECEIPT / SAVED",
   "خدمة المواطن / شكوى جديدة": "CITIZEN SERVICE / NEW COMPLAINT",
+
+  // ComplaintFilters & EmployeeHome
+  "إخفاء الفلاتر": "Hide filters",
+  "إظهار الفلاتر": "Show filters",
+  "تصدير Excel": "Export Excel",
+  "تصدير PDF": "Export PDF",
+  "إعادة ضبط الفلاتر": "Reset filters",
+  الكل: "All",
+  النوع: "Type",
+  منخفضة: "Low",
+  متوسطة: "Medium",
+  عالية: "High",
+  عاجلة: "Urgent",
+  "عامة / خاصة": "Public / Private",
+  الهيئة: "Directorate",
+  الأرشفة: "Archive",
+  "غير مؤرشفة": "Not archived",
+  مؤرشفة: "Archived",
+  "تعذر تنزيل الملف": "Could not download file",
+  أرشفة: "Archive",
+  استعادة: "Restore",
+  "تعذر تغيير حالة الأرشفة": "Could not change archive status",
+
+  // Authority Settings
+  الإعدادات: "Settings",
+  "دليل الاستخدام": "User guide",
+  "إعدادات الهيئة الرئيسية": "Main authority settings",
+  "حدود الملفات والأرشفة والتقارير وهوية الموقع والتحقق من الهوية؛ الإعدادات ترثها الجهات التابعة.":
+    "File limits, archiving, reports, site identity, and ID verification; inherited by child entities.",
+  "اختر الهيئة الرئيسية لإدارة إعداداتها": "Choose the main authority to manage its settings",
+  "اختر هيئة": "Choose an authority",
+  "تنزيل نسخة احتياطية محمية": "Download protected backup",
+  "تعذر تحميل إعدادات الهيئة.": "Could not load authority settings.",
+  "لا توجد هيئة رئيسية ضمن صلاحيات هذا الحساب.":
+    "No main authority is within this account's scope.",
+  "تبويبات إعدادات الهيئة": "Authority settings tabs",
+  "حدود الملفات": "File limits",
+  "الأرشفة الدورية": "Periodic archiving",
+  "التقارير الدورية": "Periodic reports",
+  "التحقق من الهوية": "ID verification",
+  الداكن: "Dark",
+  الرئيسي: "Primary",
+  الفاتح: "Light",
+  المميز: "Accent",
+  الذهبي: "Gold",
+  الخلفية: "Background",
+  البطاقات: "Cards",
+  "خلفية القائمة": "Sidebar background",
+  "حجم الرفع حسب فئة الملف": "Upload size by file category",
+  "حد واحد لكل فئة: صور، صوت، فيديو، ومستندات بصيغ آمنة شائعة. الحد الأعلى للنظام 10 ميغابايت.":
+    "One limit per category: images, audio, video, and safe common documents. System max is 10 MB.",
+  الصور: "Images",
+  الصوت: "Audio",
+  الفيديو: "Video",
+  المستندات: "Documents",
+  ميغابايت: "MB",
+  "أدخل حدًا بين 0.01 و10 ميغابايت لكل فئة.":
+    "Enter a limit between 0.01 and 10 MB for each category.",
+  "الأرشفة الدورية للشكاوى": "Periodic complaint archiving",
+  "أرشفة الشكوى بعد إغلاقها": "Archive complaint after closing",
+  "بعد أسبوع": "After 1 week",
+  "بعد شهر": "After 1 month",
+  "بعد ثلاثة أشهر": "After 3 months",
+  "تُؤرشف الشكاوى المغلقة التي تجاوزت المدة، ولا تُحذف. يعمل الفحص المجدول يوميًا.":
+    "Closed complaints past the period are archived, not deleted. The scheduled check runs daily.",
+  "حفظ الإعداد": "Save setting",
+  "إعداد التقرير الدوري للشكاوى": "Periodic complaint report settings",
+  "تكرار التقرير": "Report frequency",
+  يوميًا: "Daily",
+  "كل 3 أيام": "Every 3 days",
+  أسبوعيًا: "Weekly",
+  شهريًا: "Monthly",
+  "كل ثلاثة أشهر": "Quarterly",
+  الوسيلة: "Channel",
+  "البريد الإلكتروني": "Email",
+  تلغرام: "Telegram",
+  "البريد الإلكتروني للمستلم": "Recipient email",
+  "رقم محادثة تلغرام أو اسم القناة": "Telegram chat ID or channel username",
+  "-1001234567890 أو @channel": "-1001234567890 or @channel",
+  "نطاق التقرير": "Report scope",
+  "الهيئة الرئيسية فقط": "Main authority only",
+  "الهيئة والجهات التابعة": "Authority and child entities",
+  "يرسل النظام ملف PDF دوريًا إلى المستلم عند تفعيل التقرير، باستخدام BOT_TOKEN المضبوط على الخادم. يجب أن يكون البوت قادرًا على مراسلة المستخدم أو القناة.":
+    "The system sends a periodic PDF to the recipient using the server BOT_TOKEN. The bot must be able to message the user or channel.",
+  "يُحفظ إعداد البريد، لكن الإرسال الفعلي عبر البريد غير مفعّل حتى إعداد مزود بريد. زر المحاكاة لا يرسل.":
+    "Email settings are saved, but sending is disabled until a mail provider is configured. Simulation does not send.",
+  "آخر تقرير مرسل": "Last report sent",
+  "حفظ التقرير": "Save report",
+  "محاكاة التقرير": "Simulate report",
+  "أدخل بريدًا إلكترونيًا صحيحًا لتفعيل إعداد التقرير.":
+    "Enter a valid email address to enable the report.",
+  "أدخل رقم محادثة تلغرام أو اسم قناة يبدأ بـ @.":
+    "Enter a Telegram chat ID or a channel starting with @.",
+  "الهويات البصرية للهيئة": "Authority visual identities",
+  "الهوية الحالية محفوظة كافتراضية. أضف هويات تشمل الألوان والشعار وصورة الصفحة الرئيسية ونمطها، ثم اختر الهوية النشطة لهذه الهيئة.":
+    "The current identity is saved as default. Add identities with colors, logo, and homepage photo/style, then select the active one.",
+  "الهوية النشطة": "Active identity",
+  "اسم الهوية": "Identity name",
+  "هوية جديدة": "New identity",
+  "شعار هذه الهوية": "Logo for this identity",
+  "شعار الهوية": "Identity logo",
+  "استخدام الشعار الافتراضي": "Use default logo",
+  "صورة الصفحة الرئيسية لهذه الهوية": "Homepage photo for this identity",
+  "صورة الهوية": "Identity photo",
+  "استخدام الصورة الافتراضية": "Use default photo",
+  "نمط زخرفة الصفحة الرئيسية": "Homepage decoration style",
+  معماري: "Architectural",
+  "بلا زخرفة": "No decoration",
+  "شفافية صورة الصفحة الرئيسية": "Homepage photo opacity",
+  "احفظ الهوية الجديدة أولًا لتفعيل رفع الشعار وصورة الصفحة الرئيسية.":
+    "Save the new identity first to enable uploading the logo and homepage photo.",
+  "احفظ الهوية أولًا قبل رفع صورها.": "Save the identity first before uploading its images.",
+  "إضافة هوية من الحالية": "Duplicate current identity",
+  "حفظ واختيار هذه الهوية": "Save and activate this identity",
+  "تعذر رفع الصورة.": "Could not upload image.",
+  "تعذر إعادة الهوية الافتراضية.": "Could not restore default identity asset.",
+  "تعذر إكمال المحاكاة.": "Could not complete simulation.",
+  "التحقق الآلي من صورة الهوية": "Automated ID photo verification",
+  "تفعيل التحقق من صورة الهوية لهذه الهيئة": "Enable ID photo verification for this authority",
+  "عند تعطيله تُقبل الصورة دون OCR. وعند تفعيله قد تظل النتيجة «غير مفحوصة» إذا لم تكن أداة OCR العربية مثبتة. الاختلاف يعلّم للمراجعة ولا يرفض الشكوى تلقائيًا.":
+    "When disabled, photos are accepted without OCR. When enabled, results may stay unchecked if Arabic OCR is unavailable. Mismatches flag for review without auto-rejecting.",
+  "حفظ إعداد التحقق": "Save verification setting",
+
+  // Help Page (User Guide)
+  "دليل المستخدم": "User guide",
+  "هذا الدليل يشرح خطوات العمل الأساسية للأقسام الظاهرة في حسابك، وتتغير محتوياته بحسب صلاحياتك.":
+    "This guide explains the main workflows for the sections visible in your account. Its contents vary based on your permissions.",
+
+  "الحساب والتنقل": "Account and navigation",
+  "استخدم القائمة الجانبية للانتقال إلى الأقسام المتاحة لحسابك؛ لا تظهر هنا الأقسام التي لا تملك صلاحية الوصول إليها.":
+    "Use the sidebar to navigate to sections available to your account; sections you do not have permission to access are hidden.",
+  "من صفحة الحساب راجع بياناتك الشخصية وحدّث كلمة المرور عند الحاجة، ثم سجّل الخروج من الجهاز المشترك.":
+    "From the Account page, review your personal details, update your password when needed, and sign out on shared devices.",
+
+  "إدارة الشكاوى": "Complaint management",
+  "افتح قائمة الشكاوى لعرض الحالات ضمن نطاقك، ثم استخدم البحث والفلاتر لتحديد الحالة أو النوع أو الجهة.":
+    "Open the complaint register to view cases within your scope, then use search and filters to narrow by status, type, or directorate.",
+  "افتح تفاصيل الشكوى لقراءة بياناتها والمرفقات وسجل الإجراءات؛ عدّل الحالة والأولوية وأضف ملاحظة وفق صلاحيات دورك.":
+    "Open complaint details to review its data, attachments, and event history; update status and priority or add notes according to your role permissions.",
+  "عند إحالة الشكوى اختر الجهة المستقبلة، ثم اختر نوعاً تابعاً لتلك الجهة قبل تأكيد النقل.":
+    "When transferring a complaint, choose the receiving directorate, then select a complaint type belonging to that directorate before confirming.",
+  "لا تُظهر صفحة الشفافية إلا الشكاوى المنشورة وحالاتها المسموح بعرضها؛ البيانات الشخصية تبقى خاصة.":
+    "The transparency page only displays published complaints and their permitted statuses; personal data remains private.",
+
+  "الإحصاءات والتقارير": "Statistics and reports",
+  "حدد الفترة والجهة عند توفر الفلاتر؛ تعرض النتائج ما يقع ضمن نطاق صلاحياتك فقط.":
+    "Select the date range and directorate when filters are available; results only reflect data within your permission scope.",
+  "استخدم التصدير عند الحاجة إلى نسخة للمراجعة، وتعامل مع الملفات المصدّرة باعتبارها بيانات عمل داخلية.":
+    "Use export when you need a copy for review, and treat exported files as internal operational data.",
+
+  "ابحث بالاسم أو اسم المستخدم، ثم صفِّ القائمة بالحالة النشطة أو غير النشطة وبالمديرية.":
+    "Search by name or username, then filter the list by active/inactive status and directorate.",
+  "عند إضافة موظف أدخل بياناته واختر المديرية والدور المتاح ضمن نطاقك؛ المدير الفرعي يستطيع إسناد دور موظف الشكاوى فقط.":
+    "When adding an employee, enter their details and choose a directorate and role available in your scope; sub-managers can only assign the complaint officer role.",
+  "عند تعديل موظف راجع حالة الحساب والمديرية والدور؛ تعطيل الحساب يمنع تسجيل الدخول ولا يحذف سجل العمل.":
+    "When editing an employee, review their account status, directorate, and role; deactivating an account blocks sign-in without deleting work history.",
+
+  "الهيئات والمديريات": "Authorities and directorates",
+  "يعرض هذا القسم الهيئة التي تديرها وفروعها؛ أضف مديرية فرعية باختيار جهة أب ضمن نطاق الهيئة.":
+    "This section lists the authority you manage and its branches; add a child directorate by selecting a parent entity within your scope.",
+  "حدّث الاسم والحالة والبيانات التنظيمية بعد مراجعتها؛ لا يمكن لمدير الهيئة نقل أو حذف الهيئة الرئيسية.":
+    "Update the name, status, and organizational details after review; an authority manager cannot move or delete the main authority.",
+
+  "أنشئ نوع الشكوى على مستوى الهيئة التي تديرها، وفعّله ليظهر للمواطن عند اختيار تلك الهيئة.":
+    "Create the complaint type at the level of the authority you manage, and activate it so it appears to citizens when they choose that authority.",
+  "تأكد من أن النوع يصف موضوعاً واضحاً؛ عند نقل شكوى إلى هيئة أخرى يجب اختيار نوع تابع للهيئة الجديدة.":
+    "Ensure the type describes a clear topic; when transferring a complaint to another authority, you must choose a type belonging to the new authority.",
+
+  "الإعدادات: حدود الملفات": "Settings: File limits",
+  "اضبط الحدود بحسب فئات الملفات العامة: صورة، صوت، فيديو، ومستند؛ لا تحتاج إلى إعداد منفصل لكل امتداد.":
+    "Set limits by general file category: image, audio, video, and document; separate settings per file extension are not required.",
+  "أدخل الحجم بالميغابايت لكل فئة ثم احفظ؛ لا يتجاوز الحد الأقصى للنظام 10 ميغابايت لكل ملف.":
+    "Enter the size in MB for each category and save; the system maximum is 10 MB per file.",
+
+  "الإعدادات: الأرشفة الدورية": "Settings: Periodic archiving",
+  "اختر معطلة لإيقاف الأرشفة، أو أسبوعًا أو شهرًا أو ثلاثة أشهر لجدولة أرشفة الشكاوى المغلقة بعد انقضاء المدة. الأرشفة لا تحذف السجل.":
+    "Choose disabled to turn off archiving, or one week, one month, or three months to schedule archiving closed complaints after that period. Archiving does not delete records.",
+  "احفظ الاختيار؛ يفحص النظام الاستحقاق يوميًا، وتبقى الشكوى قابلة للمراجعة وفق صلاحيات الحساب.":
+    "Save your selection; the system checks eligibility daily, and archived complaints remain reviewable based on account permissions.",
+
+  "الإعدادات: التقرير الدوري": "Settings: Periodic report",
+  "اختر معطلًا أو يوميًا أو كل ثلاثة أيام أو أسبوعيًا أو شهريًا، ثم حدد نطاق التقرير والوسيلة والمستلم.":
+    "Choose disabled, daily, every 3 days, weekly, or monthly, then select the report scope, delivery channel, and recipient.",
+  "للبريد أدخل عنوانًا صحيحًا. لتلغرام أدخل رقم المحادثة أو اسم القناة، وتأكد من إعداد البوت وإمكانية وصوله للمستلم.":
+    "For email, enter a valid address. For Telegram, enter the chat ID or channel username and make sure the bot is configured and can reach the recipient.",
+  "زر المحاكاة يبني التقرير ولا يرسله؛ الإرسال الفعلي يعتمد على تكوين قناة التسليم.":
+    "The simulate button builds the report without sending it; actual delivery depends on channel configuration.",
+
+  "الإعدادات: الهوية البصرية والتحقق": "Settings: Visual identity and verification",
+  "تُدار الهوية على مستوى الهيئة الرئيسية. الهوية الحالية هي الافتراضية؛ أضف هوية أخرى، عدّل ألوانها وشعارها وصورة الصفحة، ثم اختر الهوية النشطة واحفظ.":
+    "Identity is managed at the main authority level. The current identity is default; add another, customize its colors, logo, and homepage photo, then select the active identity and save.",
+  "تحقق من معاينة الشعار والألوان قبل اعتمادها، ولا ترفع ملفات لا تملك حق استخدامها.":
+    "Check the logo and color preview before saving, and do not upload files you do not have the right to use.",
+  "فعّل أو عطّل فحص صورة الهوية من تبويب التحقق. يطبق الخيار على استقبال الشكاوى ضمن الهيئة، ولا يغيّر السجلات السابقة.":
+    "Enable or disable ID photo verification from the verification tab. This applies to new submissions within the authority and does not alter past records.",
+
+  "اللغات والترجمات والأدوار": "Languages, translations, and roles",
+  "أضف لغة وحدد اتجاهها، ثم نزّل قالب تلك اللغة أو ارفع ملفها. يحتوي القالب الواحد على عبارات الواجهة وسجلات النظام القابلة للترجمة.":
+    "Add a language and set its direction, then download or upload its template. A single template contains both interface strings and translatable system records.",
+  "اترك خانة الترجمة فارغة لإبقاء النص الأصلي؛ الأسماء الجديدة للهيئات والمديريات وأنواع الشكاوى تظهر كما أُدخلت حتى تُترجم.":
+    "Leave a translation field empty to keep the original text; newly added authorities, directorates, and complaint types appear as entered until translated.",
+  "الأدوار الرئيسية أربعة وثابتة: مدير النظام، مدير هيئة رئيسية، مدير هيئة فرعية، وموظف شكاوى. نطاق الصلاحيات يتبع الهيئة المسندة.":
+    "There are four fixed primary roles: system administrator, main authority manager, sub-authority manager, and complaint officer. Permission scope follows the assigned authority.",
+
+  "راجع سجل التدقيق لمعرفة نوع الإجراء وتوقيته والهدف الذي تأثر به؛ لا يحتوي السجل على كلمات المرور أو أسرار الجلسات.":
+    "Review the audit log to see the action type, timestamp, and affected target; it never contains passwords or session secrets.",
 };
 
 export function translateUiText(source: string, language: "ar" | "en") {

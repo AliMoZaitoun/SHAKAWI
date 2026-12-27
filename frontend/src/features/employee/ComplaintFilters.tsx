@@ -58,7 +58,7 @@ export function ComplaintFilters({
   onChange: (next: ComplaintFilterValues) => void;
   categories: string[];
 }) {
-  const { lang } = useI18n();
+  const { lang, tText } = useI18n();
   const directorates = useDirectorates(lang);
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(() => localStorage.getItem("complaint-filters-open") !== "0");
@@ -67,7 +67,9 @@ export function ComplaintFilters({
     setOpen(next);
     localStorage.setItem("complaint-filters-open", next ? "1" : "0");
   };
-  const activeCount = Object.entries(filters).filter(([key, value]) => value && !(key === "archived" && value === "false")).length;
+  const activeCount = Object.entries(filters).filter(
+    ([key, value]) => value && !(key === "archived" && value === "false"),
+  ).length;
   const set = (key: keyof ComplaintFilterValues, value: string) =>
     onChange({ ...filters, [key]: value });
   const query = filtersToQuery(filters);
@@ -80,7 +82,7 @@ export function ComplaintFilters({
         `complaints.${kind}`,
       );
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "تعذر تنزيل الملف");
+      setMessage(error instanceof Error ? error.message : tText("تعذر تنزيل الملف"));
     }
   }
 
@@ -88,21 +90,26 @@ export function ComplaintFilters({
     <div style={{ marginTop: 12 }}>
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         <button type="button" className="btn secondary" aria-expanded={open} onClick={toggle}>
-          {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />} {open ? "إخفاء الفلاتر" : "إظهار الفلاتر"}
+          {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}{" "}
+          {open ? tText("إخفاء الفلاتر") : tText("إظهار الفلاتر")}
           {!open && activeCount > 0 ? ` (${activeCount})` : ""}
         </button>
         <button type="button" className="btn secondary" onClick={() => void exportAs("xlsx")}>
-          <Download size={15} /> تصدير Excel
+          <Download size={15} /> {tText("تصدير Excel")}
         </button>
         <button type="button" className="btn secondary" onClick={() => void exportAs("pdf")}>
-          <Download size={15} /> تصدير PDF
+          <Download size={15} /> {tText("تصدير PDF")}
         </button>
       </div>
       <div className="form-grid complaint-filters-grid" hidden={!open} style={{ marginTop: 8 }}>
         <label className="field-label">
-          الحالة
-          <select className="field" value={filters.status} onChange={(e) => set("status", e.target.value)}>
-            <option value="">الكل</option>
+          {tText("الحالة")}
+          <select
+            className="field"
+            value={filters.status}
+            onChange={(e) => set("status", e.target.value)}
+          >
+            <option value="">{tText("الكل")}</option>
             {["PENDING", "IN_PROGRESS", "RESOLVED", "REJECTED"].map((item) => (
               <option key={item} value={item}>
                 {complaintStatusLabel(item, lang)}
@@ -111,39 +118,55 @@ export function ComplaintFilters({
           </select>
         </label>
         <label className="field-label">
-          النوع
-          <select className="field" value={filters.category} onChange={(e) => set("category", e.target.value)}>
-            <option value="">الكل</option>
+          {tText("النوع")}
+          <select
+            className="field"
+            value={filters.category}
+            onChange={(e) => set("category", e.target.value)}
+          >
+            <option value="">{tText("الكل")}</option>
             {categories.map((item) => (
               <option key={item} value={item}>
-                {item}
+                {tText(item)}
               </option>
             ))}
           </select>
         </label>
         <label className="field-label">
-          الأولوية
-          <select className="field" value={filters.priority} onChange={(e) => set("priority", e.target.value)}>
-            <option value="">الكل</option>
+          {tText("الأولوية")}
+          <select
+            className="field"
+            value={filters.priority}
+            onChange={(e) => set("priority", e.target.value)}
+          >
+            <option value="">{tText("الكل")}</option>
             {PRIORITIES.map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {tText(label)}
               </option>
             ))}
           </select>
         </label>
         <label className="field-label">
-          عامة / خاصة
-          <select className="field" value={filters.is_public} onChange={(e) => set("is_public", e.target.value)}>
-            <option value="">الكل</option>
-            <option value="true">عامة</option>
-            <option value="false">خاصة</option>
+          {tText("عامة / خاصة")}
+          <select
+            className="field"
+            value={filters.is_public}
+            onChange={(e) => set("is_public", e.target.value)}
+          >
+            <option value="">{tText("الكل")}</option>
+            <option value="true">{tText("عامة")}</option>
+            <option value="false">{tText("خاصة")}</option>
           </select>
         </label>
         <label className="field-label">
-          الهيئة
-          <select className="field" value={filters.directorate_id} onChange={(e) => set("directorate_id", e.target.value)}>
-            <option value="">الكل</option>
+          {tText("الهيئة")}
+          <select
+            className="field"
+            value={filters.directorate_id}
+            onChange={(e) => set("directorate_id", e.target.value)}
+          >
+            <option value="">{tText("الكل")}</option>
             {directorates.data?.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.hierarchy_path ?? item.name}
@@ -152,27 +175,42 @@ export function ComplaintFilters({
           </select>
         </label>
         <label className="field-label">
-          الأرشفة
-          <select className="field" value={filters.archived} onChange={(e) => set("archived", e.target.value)}>
-            <option value="false">غير مؤرشفة</option>
-            <option value="true">مؤرشفة</option>
-            <option value="">الكل</option>
+          {tText("الأرشفة")}
+          <select
+            className="field"
+            value={filters.archived}
+            onChange={(e) => set("archived", e.target.value)}
+          >
+            <option value="false">{tText("غير مؤرشفة")}</option>
+            <option value="true">{tText("مؤرشفة")}</option>
+            <option value="">{tText("الكل")}</option>
           </select>
         </label>
         <label className="field-label">
-          من تاريخ
-          <input type="date" className="field" value={filters.date_from} onChange={(e) => set("date_from", e.target.value)} />
+          {tText("من تاريخ")}
+          <input
+            type="date"
+            className="field"
+            value={filters.date_from}
+            onChange={(e) => set("date_from", e.target.value)}
+          />
         </label>
         <label className="field-label">
-          إلى تاريخ
-          <input type="date" className="field" value={filters.date_to} onChange={(e) => set("date_to", e.target.value)} />
+          {tText("إلى تاريخ")}
+          <input
+            type="date"
+            className="field"
+            value={filters.date_to}
+            onChange={(e) => set("date_to", e.target.value)}
+          />
         </label>
       </div>
       <div className="row" style={{ marginTop: 8 }} hidden={!open}>
         <button type="button" className="btn secondary" onClick={() => onChange(EMPTY_FILTERS)}>
-          إعادة ضبط الفلاتر
+          {tText("إعادة ضبط الفلاتر")}
         </button>
       </div>
+      <br />
       {message && (
         <div className="status error" role="alert">
           {message}

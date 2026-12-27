@@ -109,7 +109,11 @@ export function EmployeeShell() {
                     icon={Settings2}
                   />
                 )}
-                <EmployeeNavLink to="/employee/help" label="دليل الاستخدام" icon={MessageSquareText} />
+                <EmployeeNavLink
+                  to="/employee/help"
+                  label={tText("دليل الاستخدام")}
+                  icon={MessageSquareText}
+                />
                 {hasPermission(session.data, "employees.manage") && (
                   <EmployeeNavLink
                     to="/employee/admin/employees"
