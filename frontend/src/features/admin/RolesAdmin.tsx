@@ -44,7 +44,7 @@ const GROUP_LABELS: Record<string, [string, string]> = {
   branding: ["الهوية البصرية", "Branding"],
   files: ["إدارة الملفات", "File Management"],
   audit: ["سجل التدقيق", "Audit Log"],
-  translations: ["اللغات والترجمة", "Languages & Translations"],
+  // translations: ["اللغات والترجمة", "Languages & Translations"],
 };
 
 function getGroupKey(code: string) {

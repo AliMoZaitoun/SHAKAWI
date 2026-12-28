@@ -128,11 +128,11 @@ export function EmployeeShell() {
                       label={tText("الأدوار والصلاحيات")}
                       icon={Shield}
                     />
-                    <EmployeeNavLink
+                    {/* <EmployeeNavLink
                       to="/employee/admin/languages"
                       label={tText("اللغات")}
                       icon={Languages}
-                    />
+                    /> */}
                   </>
                 )}
                 {hasGlobalPermission(session.data, "audit.view") && (

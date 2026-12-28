@@ -82,7 +82,7 @@ export default function App() {
             <Route path="/employee/admin/settings/branding" element={<BrandingSettings />} />
             <Route path="/employee/admin/employees" element={<EmployeesAdmin />} />
             <Route path="/employee/admin/roles" element={<RolesAdmin />} />
-            <Route path="/employee/admin/languages" element={<TranslationsAdmin />} />
+            {/* <Route path="/employee/admin/languages" element={<TranslationsAdmin />} /> */}
             <Route
               path="/employee/admin/translations"
               element={<Navigate to="/employee/admin/languages" replace />}

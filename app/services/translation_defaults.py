@@ -2,7 +2,7 @@
 ENGLISH_ROLES = {
     "system_admin": "System administrator",
     "main_authority_admin": "Main authority administrator",
-    "sub_authority_manager": "Sub-authority manager",
+    # "sub_authority_manager": "Sub-authority manager",
     "complaint_employee": "Complaint employee",
 }
 ENGLISH_PERMISSIONS = {

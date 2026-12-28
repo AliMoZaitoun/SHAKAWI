@@ -48,14 +48,6 @@ function ComplaintList() {
     queryFn: () => api<Complaint[]>(`/complaints/${filterQuery ? `?${filterQuery}` : ""}`),
     retry: false,
   });
-  const allComplaints = useQuery({
-    queryKey: ["employee-complaint-types"],
-    queryFn: () => api<Complaint[]>("/complaints/"),
-    retry: false,
-  });
-  const categories = Array.from(
-    new Set((allComplaints.data ?? []).map((c) => c.category).filter(Boolean)),
-  );
   const [search, setSearch] = useState("");
 
   async function toggleArchive(complaint: Complaint & { is_archived?: boolean }) {
@@ -111,7 +103,7 @@ function ComplaintList() {
           {tText("تحديث")}
         </button>
       </div>
-      <ComplaintFilters filters={filters} onChange={setFilters} categories={categories} />
+      <ComplaintFilters filters={filters} onChange={setFilters} />
       {actionError && (
         <div className="status error" role="alert">
           {actionError}

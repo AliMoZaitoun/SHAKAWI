@@ -1,13 +1,14 @@
 import { ChevronDown, ChevronUp, Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { downloadFile } from "../../shared/api/download";
-import { useDirectorates } from "../../shared/api/hooks";
+import { useDirectorates, useResource } from "../../shared/api/hooks";
+import type { ComplaintType } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
 import { complaintStatusLabel } from "./permissions";
 
 export type ComplaintFilterValues = {
   status: string;
-  category: string;
+  complaint_type_id: string;
   date_from: string;
   date_to: string;
   priority: string;
@@ -19,7 +20,7 @@ export type ComplaintFilterValues = {
 
 export const EMPTY_FILTERS: ComplaintFilterValues = {
   status: "",
-  category: "",
+  complaint_type_id: "",
   date_from: "",
   date_to: "",
   priority: "",
@@ -54,14 +55,13 @@ export function filtersToQuery(filters: ComplaintFilterValues): string {
 export function ComplaintFilters({
   filters,
   onChange,
-  categories,
 }: {
   filters: ComplaintFilterValues;
   onChange: (next: ComplaintFilterValues) => void;
-  categories: string[];
 }) {
   const { lang, tText } = useI18n();
   const directorates = useDirectorates(lang);
+  const complaintTypes = useResource<ComplaintType[]>("/complaint-types", lang);
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(() => localStorage.getItem("complaint-filters-open") !== "0");
   const [nationalIdInput, setNationalIdInput] = useState(filters.national_id);
@@ -165,13 +165,13 @@ export function ComplaintFilters({
           {tText("النوع")}
           <select
             className="field"
-            value={filters.category}
-            onChange={(e) => set("category", e.target.value)}
+            value={filters.complaint_type_id}
+            onChange={(e) => set("complaint_type_id", e.target.value)}
           >
             <option value="">{tText("الكل")}</option>
-            {categories.map((item) => (
-              <option key={item} value={item}>
-                {tText(item)}
+            {(complaintTypes.data ?? []).map((item) => (
+              <option key={item.id} value={item.id}>
+                {tText(item.name)}
               </option>
             ))}
           </select>

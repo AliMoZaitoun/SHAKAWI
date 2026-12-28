@@ -14,7 +14,7 @@ from app.services.translations import localized
 from app.schemas.public_review import ReportInput
 
 router = APIRouter()
-PUBLIC_TRANSPARENCY_STATUSES = (StatusEnum.IN_PROGRESS, StatusEnum.RESOLVED, StatusEnum.REJECTED)
+PUBLIC_TRANSPARENCY_STATUSES = (StatusEnum.PENDING, StatusEnum.IN_PROGRESS, StatusEnum.RESOLVED, StatusEnum.REJECTED)
 
 
 @router.post("/{complaint_id}/reports", status_code=201)
