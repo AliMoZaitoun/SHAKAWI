@@ -54,7 +54,7 @@ export function EmployeeShell() {
                   <BrandMark />
                 </span>
                 <span>
-                  شكوى
+                  {lang === "ar" ? "شكوى" : "Shakwa"}
                   <small>{lang === "ar" ? "بوابة الموظفين" : "Staff portal"}</small>
                 </span>
               </Link>

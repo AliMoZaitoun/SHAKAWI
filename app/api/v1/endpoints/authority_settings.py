@@ -72,6 +72,11 @@ def simulate_report(directorate_id: int, actor=Depends(current_employee), db: Se
     db.commit()
     return result
 
+@router.post("/admin/authority-settings/{directorate_id}/report/send")
+async def send_report(directorate_id: int, actor=Depends(current_employee), db: Session = Depends(get_db)):
+    _require(actor, directorate_id, db)
+    return await svc.send_report_now(db, directorate_id)
+
 
 @router.get("/admin/backup.zip")
 def download_backup(actor=Depends(require_permission("files.manage", global_only=True))):

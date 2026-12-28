@@ -7,7 +7,6 @@ export type EmployeeDraft = {
   first_name: string;
   last_name: string;
   phone: string;
-  email: string;
   username: string;
   password: string;
   directorate_id: string;
@@ -73,7 +72,6 @@ export function EmployeeProfileForm({
                 first_name: form.first_name,
                 last_name: form.last_name,
                 phone: form.phone,
-                email: form.email || null,
                 directorate_id: form.directorate_id ? Number(form.directorate_id) : null,
                 is_active: form.is_active,
                 ...(form.role_id
@@ -84,7 +82,6 @@ export function EmployeeProfileForm({
                 first_name: form.first_name,
                 last_name: form.last_name,
                 phone: form.phone,
-                email: form.email || null,
                 username: form.username,
                 password: form.password,
                 directorate_id: form.directorate_id ? Number(form.directorate_id) : null,
@@ -117,9 +114,7 @@ export function EmployeeProfileForm({
           </button>
         </header>
 
-        <p className="employee-dialog-intro">
-          {tText("بيانات الموظف ونطاقه التنظيمي الأساسي.")}
-        </p>
+        <p className="employee-dialog-intro">{tText("بيانات الموظف ونطاقه التنظيمي الأساسي.")}</p>
 
         {message && (
           <div
@@ -131,22 +126,20 @@ export function EmployeeProfileForm({
         )}
 
         <div className="employee-dialog-grid">
-          {(["first_name", "last_name", "phone", "email"] as const).map((key, index) => (
+          {(["first_name", "last_name", "phone"] as const).map((key, index) => (
             <label key={key}>
               {tText(
                 {
                   first_name: "الاسم الأول",
                   last_name: "اسم العائلة",
                   phone: "الهاتف",
-                  email: "البريد",
                 }[key],
               )}
-              {key === "email" && <span className="employee-optional">{tText("اختياري")}</span>}
               <input
                 autoFocus={index === 0}
                 className="field"
-                type={key === "email" ? "email" : key === "phone" ? "tel" : "text"}
-                required={key !== "email"}
+                type={key === "phone" ? "tel" : "text"}
+                required={true}
                 value={form[key]}
                 onChange={(event) => setForm({ ...form, [key]: event.target.value })}
               />

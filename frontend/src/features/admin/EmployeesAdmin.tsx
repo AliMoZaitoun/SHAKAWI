@@ -27,7 +27,6 @@ const blankEmployee: EmployeeDraft = {
   first_name: "",
   last_name: "",
   phone: "",
-  email: "",
   username: "",
   password: "",
   directorate_id: "",
@@ -135,7 +134,6 @@ export function EmployeesAdmin() {
             first_name: employee.first_name ?? "",
             last_name: employee.last_name ?? "",
             phone: employee.phone ?? "",
-            email: employee.email ?? "",
             username: employee.username,
             password: "",
             directorate_id: employee.directorate_id ? String(employee.directorate_id) : "",
@@ -187,7 +185,7 @@ export function EmployeesAdmin() {
       required="employees.manage"
       globalOnly={false}
       className="employee-admin-panel"
-      subtitle="لا تُستكمل الحسابات القديمة بتخمين بيانات. الإسناد الجديد لا يمنح صلاحيات حتى يُعيّن دور ونطاق."
+      subtitle="يمكنك في هذه الصفحة إضافة موظفين وإدارة حساباتهم."
       headerAction={
         <button className="btn employee-add-button" onClick={() => start()}>
           <Plus size={17} />

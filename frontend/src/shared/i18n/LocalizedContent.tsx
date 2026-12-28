@@ -558,8 +558,8 @@ export const english: Record<string, string> = {
     "Create and edit directorates. If complaints are linked, deactivate the directorate instead of deleting it.",
   "توزيع صلاحيات موجودة في الخادم فقط. التغيير يؤثر فورًا على الجلسات التالية.":
     "Assign only server-supported permissions. Changes apply immediately to subsequent requests.",
-  "لا تُستكمل الحسابات القديمة بتخمين بيانات. الإسناد الجديد لا يمنح صلاحيات حتى يُعيّن دور ونطاق.":
-    "Legacy profiles are never completed with guessed details. New employees receive no access until a role and scope are explicitly assigned.",
+  "يمكنك في هذه الصفحة إضافة موظفين وإدارة حساباتهم.":
+    "You can add employees and manage their accounts in this page.",
   "ترجمات ثابتة للأسماء والوصف. لا تترجم نصوص المواطنين تلقائيًا.":
     "Translations cover stable names and descriptions only. Citizen-authored text is never translated automatically.",
   "رقم الموبايل": "Mobile phone",
@@ -1081,8 +1081,8 @@ export const english: Record<string, string> = {
     "Add a language and set its direction, then download or upload its template. A single template contains both interface strings and translatable system records.",
   "اترك خانة الترجمة فارغة لإبقاء النص الأصلي؛ الأسماء الجديدة للهيئات والمديريات وأنواع الشكاوى تظهر كما أُدخلت حتى تُترجم.":
     "Leave a translation field empty to keep the original text; newly added authorities, directorates, and complaint types appear as entered until translated.",
-  "الأدوار الرئيسية أربعة وثابتة: مدير النظام، مدير هيئة رئيسية، مدير هيئة فرعية، وموظف شكاوى. نطاق الصلاحيات يتبع الهيئة المسندة.":
-    "There are four fixed primary roles: system administrator, main authority manager, sub-authority manager, and complaint officer. Permission scope follows the assigned authority.",
+  "الأدوار الرئيسية ثلاثة وثابتة: مدير النظام، مدير هيئة رئيسية، وموظف شكاوى. نطاق الصلاحيات يتبع الهيئة المسندة.":
+    "There are three fixed primary roles: system administrator, main authority manager, and complaint officer. Permission scope follows the assigned authority.",
 
   "راجع سجل التدقيق لمعرفة نوع الإجراء وتوقيته والهدف الذي تأثر به؛ لا يحتوي السجل على كلمات المرور أو أسرار الجلسات.":
     "Review the audit log to see the action type, timestamp, and affected target; it never contains passwords or session secrets.",

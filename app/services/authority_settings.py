@@ -31,6 +31,7 @@ REPORT_INTERVAL_DAYS = {
 }
 SCHEDULES = tuple(REPORT_INTERVAL_DAYS)
 CHANNELS = ("email", "telegram")
+MAX_REPORT_ROWS = 200
 logger = logging.getLogger(__name__)
 
 
@@ -394,13 +395,14 @@ def _prepare_due_reports(session_factory, now):
             if not report_is_due(settings.report_schedule, settings.report_last_sent_at, now):
                 continue
             if settings.report_channel == "email":
-                # The app has no configured mail transport; don't claim delivery.
-                settings.report_last_status = "email_unconfigured"
-                continue
-            if settings.report_channel != "telegram":
-                continue
-            if not TELEGRAM_RECIPIENT.fullmatch((settings.report_recipient or "").strip()):
-                settings.report_last_status = "invalid_recipient"
+                if not EMAIL.fullmatch((settings.report_recipient or "").strip()):
+                    settings.report_last_status = "invalid_recipient"
+                    continue
+            elif settings.report_channel == "telegram":
+                if not TELEGRAM_RECIPIENT.fullmatch((settings.report_recipient or "").strip()):
+                    settings.report_last_status = "invalid_recipient"
+                    continue
+            else:
                 continue
             directorate_ids = (
                 authority_tree_ids(db, root_id)
@@ -408,7 +410,7 @@ def _prepare_due_reports(session_factory, now):
             )
             complaints = db.query(Complaint).filter(
                 Complaint.directorate_id.in_(directorate_ids),
-            ).order_by(Complaint.created_at.desc(), Complaint.id.desc()).all()
+            ).order_by(Complaint.created_at.desc(), Complaint.id.desc()).limit(MAX_REPORT_ROWS).all()
             try:
                 pdf = exports.complaints_pdf(complaints)
             except Exception:
@@ -417,6 +419,7 @@ def _prepare_due_reports(session_factory, now):
                 continue
             jobs.append({
                 "directorate_id": root_id,
+                "channel": settings.report_channel,
                 "recipient": settings.report_recipient.strip(),
                 "pdf": pdf,
                 "complaint_count": len(complaints),
@@ -425,6 +428,75 @@ def _prepare_due_reports(session_factory, now):
         db.commit()
     return jobs
 
+
+async def send_report_now(db, directorate_id):
+    """Build a bounded report PDF and deliver it immediately via the configured channel."""
+    from app.services import exports
+
+    row = get_settings(db, directorate_id)
+    recipient = (row.report_recipient or "").strip()
+    channel = row.report_channel
+
+    if channel == "email" and not EMAIL.fullmatch(recipient):
+        raise HTTPException(422, "أدخل بريدًا إلكترونيًا صحيحًا للمستلم أولًا.")
+    if channel == "telegram" and not TELEGRAM_RECIPIENT.fullmatch(recipient):
+        raise HTTPException(422, "أدخل رقم chat_id رقمي أو @channel صحيح أولًا.")
+
+    ids = (
+        authority_tree_ids(db, directorate_id)
+        if row.report_scope == "authority_and_children"
+        else [directorate_id]
+    )
+    query = db.query(Complaint).filter(Complaint.directorate_id.in_(ids))
+    total_count = query.count()
+    complaints = (
+        query.order_by(Complaint.created_at.desc(), Complaint.id.desc())
+        .limit(MAX_REPORT_ROWS)
+        .all()
+    )
+
+    now = datetime.now(timezone.utc)
+    pdf = await asyncio.to_thread(exports.complaints_pdf, complaints)
+    filename = f"complaints-report-{directorate_id}-{now:%Y%m%d}.pdf"
+    caption = (
+        f"تقرير الشكاوى — آخر {len(complaints)} من أصل {total_count} شكوى"
+        if total_count > len(complaints)
+        else f"تقرير الشكاوى — {total_count} شكوى"
+    )
+
+    if channel == "telegram":
+        token = os.environ.get("BOT_TOKEN")
+        if not token:
+            status = "not_configured"
+        else:
+            delivered = await _send_telegram_report(token, recipient, pdf, filename, caption)
+            status = "sent" if delivered else "failed"
+    elif channel == "email":
+        status = await asyncio.to_thread(
+            _send_email_report, recipient, caption, f"مرفق {caption}.", pdf, filename
+        )
+    else:
+        raise HTTPException(422, "قناة الإرسال غير مدعومة.")
+
+    del pdf  # تحرير فوري للذاكرة
+
+    row.report_last_status = status
+    if status == "sent":
+        row.report_last_sent_at = now
+    db.commit()
+
+    return {
+        "status": status,
+        "sent": status == "sent",
+        "channel": channel,
+        "total_complaints": total_count,
+        "included_complaints": len(complaints),
+        "note": (
+            "تم إرسال التقرير بنجاح."
+            if status == "sent"
+            else f"تعذر إرسال التقرير ({status}). تحقق من إعدادات القناة والمستلم."
+        ),
+    }
 
 async def _send_telegram_report(token, recipient, pdf, filename, caption):
     import aiohttp
@@ -446,12 +518,53 @@ async def _send_telegram_report(token, recipient, pdf, filename, caption):
         return False
 
 
+def _send_email_report(recipient, subject, body, pdf, filename):
+    import smtplib
+    from email.message import EmailMessage
+
+    host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
+    port = int(os.environ.get("SMTP_PORT", "465"))
+    user = (os.environ.get("SMTP_USER") or "").strip()
+    password = (os.environ.get("SMTP_PASSWORD") or "").strip()
+    sender = (os.environ.get("SMTP_FROM") or user).strip()
+
+    if not user or not password or not sender:
+        return "not_configured"
+
+    msg = EmailMessage()
+    msg["From"] = sender
+    msg["To"] = recipient
+    msg["Subject"] = subject
+    msg.set_content(body)
+    msg.add_attachment(
+        pdf,
+        maintype="application",
+        subtype="pdf",
+        filename=filename,
+    )
+
+    try:
+        if port == 465:
+            with smtplib.SMTP_SSL(host, port, timeout=25) as smtp:
+                smtp.login(user, password)
+                smtp.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=25) as smtp:
+                smtp.starttls()
+                smtp.login(user, password)
+                smtp.send_message(msg)
+        return "sent"
+    except Exception:
+        logger.exception("Email report delivery failed for %s", recipient)
+        return "failed"
+
 def _record_report_delivery(session_factory, job, status, sent_at=None):
     from app.models.authority import AuthoritySettings
 
     with session_factory() as db:
         settings = db.get(AuthoritySettings, job["directorate_id"])
-        if (settings and settings.report_enabled and settings.report_channel == "telegram"
+        if (settings and settings.report_enabled
+                and settings.report_channel == job["channel"]
                 and settings.report_recipient.strip() == job["recipient"]):
             settings.report_last_status = status
             if status == "sent" and sent_at is not None:
@@ -460,26 +573,38 @@ def _record_report_delivery(session_factory, job, status, sent_at=None):
 
 
 async def run_scheduled_reports(session_factory, now=None):
-    """Send due Telegram PDFs once per configured interval; no real email sender exists."""
+    """Send due Telegram or Email PDFs once per configured interval."""
     now = now or datetime.now(timezone.utc)
     jobs = await asyncio.to_thread(_prepare_due_reports, session_factory, now)
     token = os.environ.get("BOT_TOKEN")
     sent = failed = 0
     for job in jobs:
         status = "not_configured"
-        if token:
-            caption = f"تقرير الشكاوى الدوري — {job['complaint_count']} شكوى"
-            try:
-                delivered = await _send_telegram_report(
-                    token, job["recipient"], job["pdf"], job["filename"], caption,
-                )
-                status = "sent" if delivered else "failed"
-            except Exception:
-                logger.warning(
-                    "Scheduled Telegram report failed for authority %s",
-                    job["directorate_id"],
-                )
-                status = "failed"
+        caption = f"تقرير الشكاوى الدوري — {job['complaint_count']} شكوى"
+
+        if job["channel"] == "telegram":
+            if token:
+                try:
+                    delivered = await _send_telegram_report(
+                        token, job["recipient"], job["pdf"], job["filename"], caption,
+                    )
+                    status = "sent" if delivered else "failed"
+                except Exception:
+                    logger.warning(
+                        "Scheduled Telegram report failed for authority %s",
+                        job["directorate_id"],
+                    )
+                    status = "failed"
+        elif job["channel"] == "email":
+            status = await asyncio.to_thread(
+                _send_email_report,
+                job["recipient"],
+                caption,
+                f"مرفق {caption}.",
+                job["pdf"],
+                job["filename"],
+            )
+
         await asyncio.to_thread(
             _record_report_delivery,
             session_factory,
@@ -491,12 +616,11 @@ async def run_scheduled_reports(session_factory, now=None):
             sent += 1
         else:
             failed += 1
-            if status == "not_configured":
-                logger.warning("Telegram report skipped for authority %s: BOT_TOKEN is not configured", job["directorate_id"])
-            else:
-                logger.warning("Telegram report delivery failed for authority %s", job["directorate_id"])
+            logger.warning(
+                "%s report %s for authority %s",
+                job["channel"], status, job["directorate_id"],
+            )
     return {"due": len(jobs), "sent": sent, "failed": failed}
-
 
 # ---- backup ----
 def build_backup_zip(engine, uploads_root="uploads"):
