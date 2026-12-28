@@ -13,6 +13,7 @@ export interface Directorate {
   is_active: boolean;
   access_expires_at?: string | null;
   current_manager?: { employee_id: number; full_name: string } | null;
+  can_delete?: boolean;
 }
 
 export interface PublicAuthority {

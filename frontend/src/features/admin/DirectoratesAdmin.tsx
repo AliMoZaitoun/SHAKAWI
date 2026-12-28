@@ -8,6 +8,7 @@ import { useI18n } from "../../shared/i18n/I18n";
 import { UiText } from "../../shared/i18n/UiText";
 import { AdminAlert, AdminPage, useAdminSave } from "./AdminPage";
 import { AdminDialog } from "./AdminDialog";
+import { useConfirm } from "../../shared/ui/ConfirmDialog";
 import "./admin-ui.css";
 
 type DirectorateForm = {
@@ -47,20 +48,29 @@ export function DirectoratesAdmin() {
   const [parentFilter, setParentFilter] = useState("");
   const [expiryFilter, setExpiryFilter] = useState("");
   const visibleDirectorates = (query.data ?? []).filter((item) => {
-    const matchesName = item.name.toLocaleLowerCase(lang).includes(searchName.trim().toLocaleLowerCase(lang));
-    const matchesParent = !parentFilter
-      || (parentFilter === "__none" ? item.parent_id === null : item.parent_id === Number(parentFilter));
+    const matchesName = item.name
+      .toLocaleLowerCase(lang)
+      .includes(searchName.trim().toLocaleLowerCase(lang));
+    const matchesParent =
+      !parentFilter ||
+      (parentFilter === "__none"
+        ? item.parent_id === null
+        : item.parent_id === Number(parentFilter));
     const expiresAt = item.access_expires_at ? new Date(item.access_expires_at).getTime() : null;
     const now = Date.now();
     const days = expiresAt == null ? null : (expiresAt - now) / 86_400_000;
-    const matchesExpiry = !expiryFilter
-      || (expiryFilter === "disabled" && !item.is_active)
-      || (expiryFilter === "expired" && item.is_active && days != null && days <= 0)
-      || (expiryFilter === "3days" && item.is_active && days != null && days > 0 && days <= 3)
-      || (expiryFilter === "week" && item.is_active && days != null && days > 3 && days <= 7)
-      || (expiryFilter === "month" && item.is_active && days != null && days > 7 && days <= 30);
+    const matchesExpiry =
+      !expiryFilter ||
+      (expiryFilter === "disabled" && !item.is_active) ||
+      (expiryFilter === "expired" && item.is_active && days != null && days <= 0) ||
+      (expiryFilter === "3days" && item.is_active && days != null && days > 0 && days <= 3) ||
+      (expiryFilter === "week" && item.is_active && days != null && days > 3 && days <= 7) ||
+      (expiryFilter === "month" && item.is_active && days != null && days > 7 && days <= 30) ||
+      (expiryFilter === "later" && item.is_active && days != null && days > 30) ||
+      (expiryFilter === "none" && item.is_active && item.parent_id === null && days == null);
     return matchesName && matchesParent && matchesExpiry;
   });
+  const { confirm } = useConfirm();
 
   function begin(directorate?: Directorate) {
     setEditing(directorate ?? null);
@@ -72,7 +82,9 @@ export function DirectoratesAdmin() {
             location: directorate.location,
             is_active: directorate.is_active,
             parent_id: directorate.parent_id ? String(directorate.parent_id) : "",
-            access_expires_at: directorate.access_expires_at ? toLocalDateTime(directorate.access_expires_at) : "",
+            access_expires_at: directorate.access_expires_at
+              ? toLocalDateTime(directorate.access_expires_at)
+              : "",
           }
         : { ...blankForm },
     );
@@ -102,7 +114,9 @@ export function DirectoratesAdmin() {
         body: {
           ...form,
           parent_id: form.parent_id ? Number(form.parent_id) : null,
-          access_expires_at: form.access_expires_at ? new Date(form.access_expires_at).toISOString() : null,
+          access_expires_at: form.access_expires_at
+            ? new Date(form.access_expires_at).toISOString()
+            : null,
         },
       }),
     );
@@ -110,28 +124,41 @@ export function DirectoratesAdmin() {
   }
 
   async function remove(directorate: Directorate) {
-    if (!window.confirm(tText("هل تريد حذف هذه المديرية؟"))) return;
+    const approved = await confirm({
+      title: tText("حذف مديرية"),
+      message: `${tText("هل تريد حذف هذه المديرية؟")}\n${directorate.name}`,
+      confirmText: tText("حذف"),
+      variant: "danger",
+    });
+    if (!approved) return;
+
     await save.run(async () => {
       try {
         await api(`/admin/directorates/${directorate.id}`, { method: "DELETE" });
       } catch (error) {
-        if (
-          error instanceof ApiError &&
-          error.status === 409 &&
-          window.confirm(tText("لا يمكن حذف مديرية مرتبطة بأبناء أو أنواع شكاوى أو شكاوى. هل تريد تعطيلها بدلًا من ذلك؟"))
-        ) {
-          await api(`/admin/directorates/${directorate.id}`, {
-            method: "PUT",
-            body: {
-              name: directorate.name,
-              description: directorate.description,
-              location: directorate.location,
-              is_active: false,
-              parent_id: directorate.parent_id,
-              access_expires_at: directorate.access_expires_at ?? null,
-            },
+        if (error instanceof ApiError && error.status === 409) {
+          const deactivate = await confirm({
+            title: tText("تعذر الحذف"),
+            message: tText(
+              "لا يمكن حذف مديرية مرتبطة بأبناء أو أنواع شكاوى أو شكاوى. هل تريد تعطيلها بدلًا من ذلك؟",
+            ),
+            confirmText: tText("تعطيل"),
+            variant: "warning",
           });
-          return;
+          if (deactivate) {
+            await api(`/admin/directorates/${directorate.id}`, {
+              method: "PUT",
+              body: {
+                name: directorate.name,
+                description: directorate.description,
+                location: directorate.location,
+                is_active: false,
+                parent_id: directorate.parent_id,
+                access_expires_at: directorate.access_expires_at ?? null,
+              },
+            });
+            return;
+          }
         }
         throw error;
       }
@@ -161,30 +188,54 @@ export function DirectoratesAdmin() {
         </div>
       ) : query.data?.length ? (
         <>
-          <div className="row" style={{ justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", margin: "12px 0" }}>
-            <label className="field-label" style={{ minWidth: 240 }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: 12,
+              alignItems: "end",
+              margin: "12px 0",
+            }}
+          >
+            <label className="field-label">
               <UiText source="بحث باسم المديرية" />
-              <input className="field" value={searchName} onChange={(event) => setSearchName(event.target.value)}
-                placeholder={tText("اكتب اسم المديرية")} />
+              <input
+                className="field"
+                value={searchName}
+                onChange={(event) => setSearchName(event.target.value)}
+                placeholder={tText("اكتب اسم المديرية")}
+              />
             </label>
-            <label className="field-label" style={{ minWidth: 240 }}>
+            <label className="field-label">
               <UiText source="فلترة حسب المديرية الأب" />
-              <select className="field" value={parentFilter} onChange={(event) => setParentFilter(event.target.value)}>
+              <select
+                className="field"
+                value={parentFilter}
+                onChange={(event) => setParentFilter(event.target.value)}
+              >
                 <option value="">{tText("كل المديريات")}</option>
                 <option value="__none">{tText("بدون مديرية أب")}</option>
                 {query.data.map((item) => (
-                  <option key={item.id} value={item.id}>{item.hierarchy_path ?? item.name}</option>
+                  <option key={item.id} value={item.id}>
+                    {item.hierarchy_path ?? item.name}
+                  </option>
                 ))}
               </select>
             </label>
-            <label className="field-label" style={{ minWidth: 220 }}>
+            <label className="field-label">
               <UiText source="حالة الانتهاء" />
-              <select className="field" value={expiryFilter} onChange={(event) => setExpiryFilter(event.target.value)}>
+              <select
+                className="field"
+                value={expiryFilter}
+                onChange={(event) => setExpiryFilter(event.target.value)}
+              >
                 <option value="">{tText("كل الحالات")}</option>
                 <option value="disabled">{tText("معطلة")}</option>
                 <option value="3days">{tText("تنتهي خلال 3 أيام")}</option>
                 <option value="week">{tText("تنتهي خلال أسبوع")}</option>
                 <option value="month">{tText("تنتهي خلال شهر")}</option>
+                <option value="later">{tText("تنتهي بعد أكثر من شهر")}</option>
+                <option value="none">{tText("هيئات بلا مهلة")}</option>
                 <option value="expired">{tText("منتهية")}</option>
               </select>
             </label>
@@ -202,43 +253,77 @@ export function DirectoratesAdmin() {
             <table>
               <thead>
                 <tr>
-                  {["المديرية", "المديرية الأب", "الموقع", "الحالة", "الرابط العام", "المدير الحالي", "إجراء"].map(
-                    (heading) => (
-                      <th key={heading}>
-                        <UiText source={heading} />
-                      </th>
-                    ),
-                  )}
+                  {[
+                    "المديرية",
+                    "المديرية الأب",
+                    "الموقع",
+                    "الحالة",
+                    "الرابط العام",
+                    "المدير الحالي",
+                    "إجراء",
+                  ].map((heading) => (
+                    <th key={heading}>
+                      <UiText source={heading} />
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {visibleDirectorates.length === 0 && (
-                  <tr><td colSpan={7} className="muted">{tText("لا توجد مديريات مطابقة للفلاتر.")}</td></tr>
+                  <tr>
+                    <td colSpan={7} className="muted">
+                      {tText("لا توجد مديريات مطابقة للفلاتر.")}
+                    </td>
+                  </tr>
                 )}
                 {visibleDirectorates.map((directorate) => (
                   <tr key={directorate.id}>
                     <td>
                       <b>{directorate.hierarchy_path ?? directorate.name}</b>
-                      {directorate.description && <div className="muted">{directorate.description}</div>}
+                      {directorate.description && (
+                        <div className="muted">{directorate.description}</div>
+                      )}
                     </td>
                     <td>{directorate.parent_name ?? tText("بدون مديرية أب")}</td>
                     <td>{directorate.location || "—"}</td>
                     <td>
                       {(() => {
-                        const expired = !!directorate.access_expires_at && new Date(directorate.access_expires_at) <= new Date();
+                        const expired =
+                          !!directorate.access_expires_at &&
+                          new Date(directorate.access_expires_at) <= new Date();
                         const available = directorate.is_active && !expired;
-                        return <>
-                          <span className={`badge ${available ? "" : "red"}`}>
-                            {tText(available ? "نشطة" : "معطلة")}
-                          </span>
-                          {directorate.access_expires_at && <small className="muted" style={{ display: "block" }}>{tText("تنتهي")}: {new Date(directorate.access_expires_at).toLocaleString(lang)}</small>}
-                        </>;
+                        return (
+                          <>
+                            <span className={`badge ${available ? "" : "red"}`}>
+                              {tText(available ? "نشطة" : "معطلة")}
+                            </span>
+                            {directorate.access_expires_at && (
+                              <small className="muted" style={{ display: "block" }}>
+                                {tText("تنتهي")}:{" "}
+                                {new Date(directorate.access_expires_at).toLocaleString(lang)}
+                              </small>
+                            )}
+                          </>
+                        );
                       })()}
                     </td>
                     <td>
                       <div className="admin-row-actions">
-                        <a href={`/?authority_id=${encodeURIComponent(directorate.public_id)}`} target="_blank" rel="noreferrer">{tText("فتح الصفحة العامة")}</a>
-                        {!directorate.parent_id && <a href={`/api/v1/complaints/public/submit-qr.png?authority_id=${encodeURIComponent(directorate.public_id)}&download=true`} download>{tText("تنزيل QR")}</a>}
+                        <a
+                          href={`/?authority_id=${encodeURIComponent(directorate.public_id)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {tText("فتح الصفحة العامة")}
+                        </a>
+                        {!directorate.parent_id && (
+                          <a
+                            href={`/api/v1/complaints/public/submit-qr.png?authority_id=${encodeURIComponent(directorate.public_id)}&download=true`}
+                            download
+                          >
+                            {tText("تنزيل QR")}
+                          </a>
+                        )}
                       </div>
                     </td>
                     <td>{directorate.current_manager?.full_name ?? tText("غير معيّن")}</td>
@@ -257,9 +342,18 @@ export function DirectoratesAdmin() {
                         <button
                           className="admin-icon-button danger"
                           type="button"
-                          title={tText("حذف / تعطيل")}
+                          title={tText(
+                            directorate.can_delete === false
+                              ? "لا يمكن حذف هذه المديرية، عطّلها بدلًا من ذلك"
+                              : "حذف / تعطيل",
+                          )}
                           aria-label={`${tText("حذف / تعطيل")} ${directorate.name}`}
-                          disabled={save.busy}
+                          disabled={save.busy || directorate.can_delete === false}
+                          style={
+                            directorate.can_delete === false
+                              ? { opacity: 0.4, cursor: "not-allowed" }
+                              : undefined
+                          }
                           onClick={() => void remove(directorate)}
                         >
                           <Trash2 size={16} aria-hidden="true" />
@@ -348,7 +442,11 @@ export function DirectoratesAdmin() {
                   value={form.access_expires_at}
                   onChange={(event) => setForm({ ...form, access_expires_at: event.target.value })}
                 />
-                <small className="muted">{tText("اتركه فارغًا دون تاريخ انتهاء. عند التعطيل أو انتهاء الصلاحية تُمنع دخولات جميع موظفي الهيئة ومديرياتها.")}</small>
+                <small className="muted">
+                  {tText(
+                    "اتركه فارغًا دون تاريخ انتهاء. عند التعطيل أو انتهاء الصلاحية تُمنع دخولات جميع موظفي الهيئة ومديرياتها.",
+                  )}
+                </small>
               </label>
             )}
             <AdminAlert text={save.message} isError={save.isError} />

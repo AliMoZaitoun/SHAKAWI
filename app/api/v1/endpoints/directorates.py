@@ -60,6 +60,14 @@ def serialize(row, db=None):
         )
     return data
 
+def has_dependents(db: Session, identifier: int) -> bool:
+    return bool(
+        db.query(Directorate).filter_by(parent_id=identifier).first()
+        or db.query(ComplaintType).filter_by(directorate_id=identifier).first()
+        or db.query(Complaint).filter_by(directorate_id=identifier).first()
+        or db.query(Employee).filter_by(directorate_id=identifier).first()
+        or db.query(RoleAssignment).filter_by(directorate_id=identifier).first()
+    )
 
 @router.get("/directorates")
 def public_directory(authority_id: str | None = None, db: Session = Depends(get_db)):
@@ -81,8 +89,14 @@ def directory(actor=Depends(manage), db: Session = Depends(get_db)):
     scopes = permission_scopes(actor, "directorates.manage")
     if scopes is not None:
         query = query.filter(Directorate.id.in_(scopes))
-    return [serialize(row, db) for row in query]
-
+    return [
+        {
+            **serialize(row, db),
+            "can_delete": not has_dependents(db, row.id)
+            and not (scopes is not None and row.parent_id is None),
+        }
+        for row in query
+    ]
 
 @router.post("/admin/directorates", status_code=201)
 def create(data: DirectorateInput, actor=Depends(manage), db: Session = Depends(get_db)):
@@ -153,11 +167,7 @@ def delete(identifier: int, actor=Depends(manage), db: Session = Depends(get_db)
         raise HTTPException(404, "Directorate not found")
     if scopes is not None and row.parent_id is None:
         raise HTTPException(403, "A scoped manager cannot delete the root authority")
-    if (db.query(Directorate).filter_by(parent_id=identifier).first()
-            or db.query(ComplaintType).filter_by(directorate_id=identifier).first()
-            or db.query(Complaint).filter_by(directorate_id=identifier).first()
-            or db.query(Employee).filter_by(directorate_id=identifier).first()
-            or db.query(RoleAssignment).filter_by(directorate_id=identifier).first()):
+    if has_dependents(db, identifier):
         raise HTTPException(
             409,
             "لا يمكن حذف مديرية لها مديريات أبناء أو أنواع شكاوى أو شكاوى أو موظفون مرتبطون؛ عطّلها بدلًا من ذلك",
