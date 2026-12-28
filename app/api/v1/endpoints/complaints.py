@@ -1,6 +1,6 @@
 from pathlib import Path
 from datetime import date, datetime, timezone
-
+from sqlalchemy import or_
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from app.services import exports
@@ -227,9 +227,28 @@ def complaint_filters(status: StatusEnum | None = None, complaint_type_id: int |
 
 @router.get("/")
 def list_complaints(filters: dict = Depends(complaint_filters),
+                    q: str | None = Query(None, max_length=150),
+                    page: int | None = Query(None, ge=1),
+                    page_size: int = Query(20, ge=1, le=100),
                     employee=Depends(current_employee), db: Session = Depends(get_db)):
     query = filtered_complaints(db, employee, **filters)
-    return [complaint_data(db, c, staff=True, employee=employee) for c in query.all()]
+    term = (q or "").strip()
+    if term:
+        query = query.filter(or_(
+            Complaint.title.icontains(term, autoescape=True),
+            Complaint.tracking_code.icontains(term, autoescape=True),
+            Complaint.category.icontains(term, autoescape=True),
+            Complaint.citizen.has(Citizen.national_id.contains(term, autoescape=True)),
+        ))
+
+    def rows(items):
+        return [complaint_data(db, c, staff=True, employee=employee) for c in items]
+
+    if page is None:
+        return rows(query.all())
+    total = query.order_by(None).count()
+    items = query.offset((page - 1) * page_size).limit(page_size).all()
+    return {"items": rows(items), "total": total}
 
 
 def _download(content, filename, media_type):

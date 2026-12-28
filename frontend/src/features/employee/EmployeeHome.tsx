@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
@@ -42,13 +42,25 @@ function ComplaintList() {
   const cache = useQueryClient();
   const [filters, setFilters] = useState<ComplaintFilterValues>(EMPTY_FILTERS);
   const [actionError, setActionError] = useState("");
-  const filterQuery = filtersToQuery(filters);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const params = new URLSearchParams(filtersToQuery(filters));
+  if (search.trim()) params.set("q", search.trim());
+  params.set("page", String(page));
+  params.set("page_size", "20");
+  const queryString = params.toString();
   const query = useQuery({
-    queryKey: ["employee-complaints", filterQuery],
-    queryFn: () => api<Complaint[]>(`/complaints/${filterQuery ? `?${filterQuery}` : ""}`),
+    queryKey: ["employee-complaints", queryString],
+    queryFn: () => api<{ items: Complaint[]; total: number }>(`/complaints/?${queryString}`),
+    placeholderData: (previous) => previous,
     retry: false,
   });
-  const [search, setSearch] = useState("");
+  const total = query.data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / 20));
+
+  useEffect(() => {
+    if (query.data && page > pages) setPage(pages);
+  }, [query.data, page, pages]);
 
   async function toggleArchive(complaint: Complaint & { is_archived?: boolean }) {
     setActionError("");
@@ -75,16 +87,7 @@ function ComplaintList() {
     );
   }
 
-  const normalizedSearch = search.trim().toLowerCase();
-  const rows = (query.data ?? []).filter((complaint) => {
-    if (!normalizedSearch) return true;
-    const nationalId =
-      (complaint as Complaint & { citizen?: { national_id?: string | null } }).citizen
-        ?.national_id ?? "";
-    return `${complaint.title} ${complaint.tracking_code} ${complaint.category} ${nationalId}`
-      .toLowerCase()
-      .includes(normalizedSearch);
-  });
+  const rows = query.data?.items ?? [];
 
   return (
     <>
@@ -94,7 +97,10 @@ function ComplaintList() {
           <input
             className="field"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
             placeholder={tText("العنوان أو الرمز أو التصنيف أو الرقم الوطني")}
           />
         </label>
@@ -103,7 +109,13 @@ function ComplaintList() {
           {tText("تحديث")}
         </button>
       </div>
-      <ComplaintFilters filters={filters} onChange={setFilters} />
+      <ComplaintFilters
+        filters={filters}
+        onChange={(next) => {
+          setFilters(next);
+          setPage(1);
+        }}
+      />
       {actionError && (
         <div className="status error" role="alert">
           {actionError}
@@ -190,6 +202,27 @@ function ComplaintList() {
           </table>
         </div>
       )}
+      <div className="row" style={{ justifyContent: "center", gap: 12, marginTop: 12 }}>
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={page <= 1}
+          onClick={() => setPage(page - 1)}
+        >
+          {tText("السابق")}
+        </button>
+        <span className="muted">
+          {page} / {pages}
+        </span>
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={page >= pages}
+          onClick={() => setPage(page + 1)}
+        >
+          {tText("التالي")}
+        </button>
+      </div>
     </>
   );
 }
