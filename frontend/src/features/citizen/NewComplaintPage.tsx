@@ -81,7 +81,7 @@ export function NewComplaintPage() {
       is_public: true,
     };
   });
-  const { confirm } = useConfirm();
+  const { confirm, alert } = useConfirm();
   const complaintTypes = useResource<ComplaintType[]>(
     form.directorate_id
       ? `/complaint-types?directorate_id=${form.directorate_id}`
@@ -235,6 +235,39 @@ export function NewComplaintPage() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function friendlyUploadError(cause: unknown, fileName: string, lang: string) {
+    const raw = cause instanceof Error ? cause.message : "";
+    const lower = raw.toLowerCase();
+
+    if (
+      lower.includes("large") ||
+      lower.includes("exceed") ||
+      lower.includes("limit") ||
+      lower.includes("size") ||
+      lower.includes("413")
+    ) {
+      return lang === "en"
+        ? `The file "${fileName}" exceeds the maximum allowed size. Remove or compress it, then retry.`
+        : `حجم الملف «${fileName}» أكبر من الحد المسموح. يرجى إزالته أو تقليل حجمه ثم إعادة المحاولة.`;
+    }
+
+    if (
+      lower.includes("type") ||
+      lower.includes("mime") ||
+      lower.includes("format") ||
+      lower.includes("unsupported") ||
+      lower.includes("not allowed")
+    ) {
+      return lang === "en"
+        ? `The file format of "${fileName}" is not supported.`
+        : `صيغة الملف «${fileName}» غير مدعومة.`;
+    }
+
+    return (
+      raw || (lang === "en" ? `Could not upload "${fileName}".` : `تعذر رفع الملف «${fileName}».`)
+    );
+  }
+
   useEffect(() => {
     if (!authorityScopeId) {
       setBrandAuthority("");
@@ -325,8 +358,24 @@ export function NewComplaintPage() {
       if (files.length > 0) {
         setBusyStage(tText("جارٍ رفع المرفقات…"));
         for (const file of [...files]) {
-          await upload(`/complaints/${savedComplaint}/attachments/`, file);
-          setFiles((pending) => pending.filter((item) => item !== file));
+          try {
+            await upload(`/complaints/${savedComplaint}/attachments/`, file);
+            setFiles((pending) => pending.filter((item) => item !== file));
+          } catch (uploadCause) {
+            const msg = friendlyUploadError(uploadCause, file.name, lang);
+            setError(msg);
+            setBusy(false);
+            setBusyStage("");
+            await alert({
+              variant: "warning",
+              title: lang === "en" ? "Attachment rejected" : "تم رفض المرفق",
+              message:
+                lang === "en"
+                  ? `Your complaint was saved successfully, but this attachment could not be uploaded:\n${msg}`
+                  : `تم استلام وحفظ شكواك بنجاح، لكن تعذر رفع هذا المرفق:\n${msg}`,
+            });
+            return;
+          }
         }
       }
     } catch (cause) {
