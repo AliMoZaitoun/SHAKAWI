@@ -94,7 +94,7 @@ export function ReportsTab({ report, onChange, busy, onSave, onSimulate }: Props
           {tText("حفظ التقرير")}
         </button>
         <button className="btn secondary" type="button" onClick={onSimulate}>
-          {tText("محاكاة التقرير")}
+          {tText("إرسال التقرير")}
         </button>
       </div>
     </>

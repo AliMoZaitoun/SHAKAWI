@@ -194,49 +194,218 @@ def simple_pdf(title, rows, footer=""):
     return out.getvalue()
 
 
-def complaints_pdf(complaints):
+def complaints_pdf(complaints, title="سجل الشكاوى", subtitle=None, logo_path=None):
+    """Branded, lightweight landscape A4 PDF table for complaints (RTL)."""
+    from reportlab.lib.colors import HexColor
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.pdfgen import canvas
 
     _register_font()
+
+    brand = HexColor("#1F4E5F")
+    accent = HexColor("#2E8B9E")
+    zebra = HexColor("#F8FAFC")
+    border = HexColor("#DCE4EC")
+    ink = HexColor("#0F172A")
+    muted = HexColor("#64748B")
+    white = HexColor("#FFFFFF")
+
+    status_styles = {
+        "تمت المعالجة": (HexColor("#DCFCE7"), HexColor("#166534")),
+        "قيد المعالجة": (HexColor("#FEF3C7"), HexColor("#92400E")),
+        "قيد الانتظار": (HexColor("#E0F2FE"), HexColor("#075985")),
+        "مرفوضة": (HexColor("#FEE2E2"), HexColor("#991B1B")),
+    }
+    priority_colors = {
+        "عاجلة": HexColor("#DC2626"),
+        "عالية": HexColor("#D97706"),
+        "متوسطة": HexColor("#1F4E5F"),
+        "منخفضة": HexColor("#059669"),
+    }
+
+    def trim(text, max_w, size):
+        val = str(text or "")
+        if stringWidth(shape(val), FONT_NAME, size) <= max_w:
+            return val
+        while len(val) > 1 and stringWidth(shape(val + "…"), FONT_NAME, size) > max_w:
+            val = val[:-1]
+        return val + "…"
+
+    def find_logo():
+        if logo_path:
+            p = Path(logo_path)
+            if p.is_file():
+                return p
+        images_dir = BASE_DIR / "static" / "images"
+        if images_dir.is_dir():
+            for name in ("logo.png", "logo.jpg", "logo.jpeg"):
+                p = images_dir / name
+                if p.is_file():
+                    return p
+            for pattern in ("*logo*.png", "*logo*.jpg", "*logo*.jpeg"):
+                matches = sorted(images_dir.glob(pattern))
+                if matches:
+                    return matches[0]
+        return None
+
     out = BytesIO()
     page = landscape(A4)
     pdf = canvas.Canvas(out, pagesize=page)
     width, height = page
-    columns = [
-        ("الرقم", 40), ("العنوان", 230), ("النوع", 100), ("الحالة", 90),
-        ("الأولوية", 70), ("عامة/خاصة", 70), ("التاريخ", 70),
-    ]
     margin = 30
+    table_w = width - 2 * margin  # ~782pt
+    generated_at = datetime.now().strftime("%Y-%m-%d %H:%M")
 
-    def header(y):
-        pdf.setFont(FONT_NAME, 10)
-        x = width - margin
-        for name, w in columns:
-            pdf.drawRightString(x, y, shape(name))
-            x -= w
-        pdf.line(margin, y - 4, width - margin, y - 4)
-        return y - 20
+    # Columns sum = 782pt (fills full landscape width cleanly)
+    columns = [
+        ("الرقم", 44),
+        ("رمز التتبع", 96),
+        ("العنوان", 214),
+        ("التصنيف", 108),
+        ("الحالة", 92),
+        ("الأولوية", 70),
+        ("النوع", 68),
+        ("التاريخ", 90),
+    ]
+    row_h = 24
+    header_h = 26
+    page_num = 1
+    logo_file = find_logo()
 
-    pdf.setFont(FONT_NAME, 16)
-    pdf.drawRightString(width - margin, height - 40, shape("سجل الشكاوى"))
-    y = header(height - 70)
-    for c in complaints:
-        row = complaint_row(c)
-        values = [row[0], row[2], row[3], row[4], row[5], row[7], row[10]]
-        pdf.setFont(FONT_NAME, 9)
+    def draw_banner(first_page=True):
+        banner_h = 64 if first_page else 42
+        banner_y = height - banner_h
+        pdf.setFillColor(brand)
+        pdf.rect(0, banner_y, width, banner_h, stroke=0, fill=1)
+        pdf.setFillColor(accent)
+        pdf.rect(0, banner_y - 3, width, 3, stroke=0, fill=1)
+
+        if first_page:
+            text_x = width - margin
+            if logo_file:
+                try:
+                    logo_size = 38
+                    lx = width - margin - logo_size
+                    pdf.setFillColor(white)
+                    pdf.roundRect(lx, height - 13 - logo_size, logo_size, logo_size, 6, stroke=0, fill=1)
+                    pdf.drawImage(
+                        str(logo_file),
+                        lx + 3,
+                        height - 13 - logo_size + 3,
+                        width=logo_size - 6,
+                        height=logo_size - 6,
+                        preserveAspectRatio=True,
+                        mask="auto",
+                    )
+                    text_x = lx - 12
+                except Exception:
+                    pass
+
+            pdf.setFillColor(white)
+            pdf.setFont(FONT_NAME, 16)
+            pdf.drawRightString(text_x, height - 31, shape(title))
+
+            sub = subtitle or f"عدد الشكاوى بالتقرير: {len(complaints)}"
+            pdf.setFillColor(HexColor("#D2E9EE"))
+            pdf.setFont(FONT_NAME, 9.5)
+            pdf.drawRightString(text_x, height - 49, shape(sub))
+
+            pdf.setFillColor(HexColor("#D2E9EE"))
+            pdf.setFont(FONT_NAME, 9)
+            pdf.drawString(margin, height - 37, shape(f"تاريخ التصدير: {generated_at}"))
+        else:
+            pdf.setFillColor(white)
+            pdf.setFont(FONT_NAME, 12.5)
+            pdf.drawRightString(width - margin, height - 27, shape(title))
+            pdf.setFillColor(HexColor("#D2E9EE"))
+            pdf.setFont(FONT_NAME, 9)
+            pdf.drawString(margin, height - 27, shape(f"صفحة {page_num}"))
+
+        return banner_y - 18
+
+    def draw_table_header(top_y):
+        pdf.setFillColor(brand)
+        pdf.roundRect(margin, top_y - header_h, table_w, header_h, 4, stroke=0, fill=1)
+        pdf.setFillColor(white)
+        pdf.setFont(FONT_NAME, 9.5)
         x = width - margin
-        for (name, w), value in zip(columns, values):
-            text = str(value)
-            while text and stringWidth(shape(text), FONT_NAME, 9) > w - 6:
-                text = text[:-1]
-            pdf.drawRightString(x, y, shape(text))
-            x -= w
-        y -= 16
-        if y < 40:
-            pdf.showPage()
-            y = header(height - 40)
+        for col_name, col_w in columns:
+            pdf.drawCentredString(x - col_w / 2, top_y - 17, shape(col_name))
+            x -= col_w
+        return top_y - header_h
+
+    def draw_footer():
+        pdf.setStrokeColor(border)
+        pdf.setLineWidth(0.6)
+        pdf.line(margin, 32, width - margin, 32)
+        pdf.setFont(FONT_NAME, 8.5)
+        pdf.setFillColor(muted)
+        pdf.drawRightString(width - margin, 19, shape(f"تاريخ التصدير: {generated_at}"))
+        pdf.drawString(margin, 19, shape(f"صفحة {page_num}"))
+
+    y = draw_banner(first_page=True)
+    y = draw_table_header(y)
+
+    if not complaints:
+        pdf.setFillColor(muted)
+        pdf.setFont(FONT_NAME, 11)
+        pdf.drawCentredString(width / 2, y - 36, shape("لا توجد شكاوى ضمن نطاق هذا التقرير."))
+    else:
+        for index, c in enumerate(complaints):
+            if y - row_h < 42:
+                draw_footer()
+                pdf.showPage()
+                page_num += 1
+                y = draw_banner(first_page=False)
+                y = draw_table_header(y)
+
+            row_top = y
+            row_bottom = y - row_h
+
+            # Zebra stripe background + subtle bottom border
+            pdf.setFillColor(zebra if index % 2 == 1 else white)
+            pdf.rect(margin, row_bottom, table_w, row_h, stroke=0, fill=1)
+            pdf.setStrokeColor(border)
+            pdf.setLineWidth(0.4)
+            pdf.line(margin, row_bottom, width - margin, row_bottom)
+
+            row = complaint_row(c)
+            # ID, tracking_code, title, category, status, priority, visibility, date
+            values = [row[0], row[1], row[2], row[3], row[4], row[5], row[7], row[10]]
+
+            x = width - margin
+            for col_idx, ((_, col_w), value) in enumerate(zip(columns, values)):
+                center_x = x - col_w / 2
+                text_y = row_bottom + 8.5
+
+                if col_idx == 4:  # الحالة (badge ملوّن)
+                    bg_c, fg_c = status_styles.get(str(value), (HexColor("#F1F5F9"), HexColor("#334155")))
+                    pill_w = col_w - 12
+                    pill_h = 15
+                    pdf.setFillColor(bg_c)
+                    pdf.roundRect(center_x - pill_w / 2, row_bottom + 4.5, pill_w, pill_h, 7, stroke=0, fill=1)
+                    pdf.setFillColor(fg_c)
+                    pdf.setFont(FONT_NAME, 8.2)
+                    pdf.drawCentredString(center_x, row_bottom + 9, shape(trim(value, pill_w - 8, 8.2)))
+                elif col_idx == 5:  # الأولوية ملوّنة
+                    pdf.setFillColor(priority_colors.get(str(value), ink))
+                    pdf.setFont(FONT_NAME, 8.8)
+                    pdf.drawCentredString(center_x, text_y, shape(trim(value, col_w - 8, 8.8)))
+                elif col_idx == 2:  # العنوان محاذاة لليمين
+                    pdf.setFillColor(ink)
+                    pdf.setFont(FONT_NAME, 8.8)
+                    pdf.drawRightString(x - 6, text_y, shape(trim(value, col_w - 12, 8.8)))
+                else:
+                    pdf.setFillColor(muted if col_idx in (0, 1, 7) else ink)
+                    pdf.setFont(FONT_NAME, 8.5)
+                    pdf.drawCentredString(center_x, text_y, shape(trim(value, col_w - 8, 8.5)))
+
+                x -= col_w
+
+            y = row_bottom
+
+    draw_footer()
     pdf.save()
     return out.getvalue()
 

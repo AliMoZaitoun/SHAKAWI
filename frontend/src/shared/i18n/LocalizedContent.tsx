@@ -968,7 +968,7 @@ export const english: Record<string, string> = {
     "Email settings are saved, but sending is disabled until a mail provider is configured. Simulation does not send.",
   "آخر تقرير مرسل": "Last report sent",
   "حفظ التقرير": "Save report",
-  "محاكاة التقرير": "Simulate report",
+  "إرسال التقرير": "Send report",
   "أدخل بريدًا إلكترونيًا صحيحًا لتفعيل إعداد التقرير.":
     "Enter a valid email address to enable the report.",
   "أدخل رقم محادثة تلغرام أو اسم قناة يبدأ بـ @.":
