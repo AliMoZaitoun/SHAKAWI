@@ -116,6 +116,7 @@ export function RolesAdmin() {
   }, [permissionRole, permissions.data]);
 
   function editRole(role: RoleRecord | "new") {
+    if (role !== "new" && role.is_system) return;
     setEditor(role);
     setPermSearch("");
     setDraft(
@@ -329,25 +330,27 @@ export function RolesAdmin() {
                   {tText("الصلاحيات")}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => editRole(role)}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    padding: "7px 14px",
-                    borderRadius: 10,
-                    border: "1px solid #d7dad2",
-                    background: "#ffffff",
-                    color: "#2f3b2a",
-                    fontWeight: 600,
-                    fontSize: 13,
-                    cursor: "pointer",
-                  }}
-                >
-                  {tText("تعديل")}
-                </button>
+                {!role.is_system && (
+                  <button
+                    type="button"
+                    onClick={() => editRole(role)}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      padding: "7px 14px",
+                      borderRadius: 10,
+                      border: "1px solid #d7dad2",
+                      background: "#ffffff",
+                      color: "#2f3b2a",
+                      fontWeight: 600,
+                      fontSize: 13,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {tText("تعديل")}
+                  </button>
+                )}
 
                 {!role.is_system && (
                   <button
@@ -522,6 +525,7 @@ export function RolesAdmin() {
                 borderRadius: 10,
                 padding: 12,
                 margin: 0,
+                gridColumn: "1 / -1",
               }}
             >
               <legend style={{ padding: "0 6px", fontWeight: 600 }}>
@@ -657,7 +661,18 @@ export function RolesAdmin() {
               </div>
             </fieldset>
 
-            <div className="full row">
+            <div
+              className="full row"
+              style={{
+                gridColumn: "1 / -1",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "flex-end",
+                gap: 8,
+                paddingTop: 12,
+                borderTop: "1px solid #e5e7eb",
+              }}
+            >
               <button className="btn" type="submit" disabled={save.busy}>
                 {tText("حفظ الدور")}
               </button>
