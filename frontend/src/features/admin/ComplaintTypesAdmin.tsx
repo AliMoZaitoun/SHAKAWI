@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Pencil, Plus, Search, Tags, Trash2 } from "lucide-react";
 import { api } from "../../shared/api/client";
 import { useResource, useSession } from "../../shared/api/hooks";
@@ -13,6 +13,7 @@ import { useConfirm } from "@/shared/ui/ConfirmDialog";
 
 const MINUTES_PER_DAY = 1440;
 const MAX_DAYS = Math.floor(5_256_000 / MINUTES_PER_DAY);
+const PAGE_SIZE = 20;
 
 type DurationUnit = "minutes" | "hours" | "days" | "weeks";
 type FormState = {
@@ -24,6 +25,10 @@ type FormState = {
   inherit_to_children: boolean;
   is_active: boolean;
 };
+
+type ComplaintTypesResponse =
+  | ComplaintType[]
+  | { items: ComplaintType[]; total: number; page?: number; page_size?: number };
 
 const blank: FormState = {
   name: "",
@@ -67,10 +72,27 @@ export function ComplaintTypesAdmin() {
   const { lang, tText } = useI18n();
   const [filterDirectorateId, setFilterDirectorateId] = useState("");
   const [searchName, setSearchName] = useState("");
-  const queryPath = filterDirectorateId
-    ? `/admin/complaint-types?directorate_id=${filterDirectorateId}`
-    : "/admin/complaint-types";
-  const query = useResource<ComplaintType[]>(queryPath, lang);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [filterActive, setFilterActive] = useState<"" | "true" | "false">("");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchName.trim());
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [searchName]);
+
+  const queryParams = new URLSearchParams();
+  if (filterDirectorateId) queryParams.set("directorate_id", filterDirectorateId);
+  if (filterActive !== "") queryParams.set("is_active", filterActive);
+  if (debouncedSearch) queryParams.set("search", debouncedSearch);
+  queryParams.set("paginate", "true");
+  queryParams.set("page", String(page));
+  queryParams.set("page_size", String(PAGE_SIZE));
+
+  const queryPath = `/admin/complaint-types?${queryParams.toString()}`;
+  const query = useResource<ComplaintTypesResponse>(queryPath, lang);
   const save = useAdminSave();
   const dirs = useResource<Directorate[]>("/directorates", lang);
   const session = useSession();
@@ -83,13 +105,18 @@ export function ComplaintTypesAdmin() {
   const directorateName = (id?: number | null) =>
     id ? (directorateOptions.find((d) => d.id === id)?.hierarchy_path ?? `#${id}`) : tText("عام");
   const [editing, setEditing] = useState<ComplaintType | null>(null);
-  const [form, setForm] = useState<FormState>(blank);
+  const editingHasComplaints = Boolean(
+  (editing as (ComplaintType & { has_complaints?: boolean }) | null)?.has_complaints,
+);
+const [form, setForm] = useState<FormState>(blank);
   const [show, setShow] = useState(false);
-  const visibleTypes = (query.data ?? []).filter(
-    (type) =>
-      !searchName.trim() ||
-      type.name.toLocaleLowerCase(lang).includes(searchName.trim().toLocaleLowerCase(lang)),
-  );
+
+  const rawData = query.data;
+  const isPaged = Boolean(rawData && !Array.isArray(rawData));
+  const visibleTypes = Array.isArray(rawData) ? rawData : (rawData?.items ?? []);
+  const totalCount = rawData && !Array.isArray(rawData) ? rawData.total : visibleTypes.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const hasFilters = Boolean(filterDirectorateId || filterActive !== "" || debouncedSearch);
 
   function begin(type?: ComplaintType) {
     setEditing(type ?? null);
@@ -148,6 +175,7 @@ export function ComplaintTypesAdmin() {
           justifyContent: "space-between",
           alignItems: "end",
           flexWrap: "wrap",
+          gap: 12,
           margin: "12px 0",
         }}
       >
@@ -156,7 +184,10 @@ export function ComplaintTypesAdmin() {
           <select
             className="field"
             value={filterDirectorateId}
-            onChange={(event) => setFilterDirectorateId(event.target.value)}
+            onChange={(event) => {
+              setFilterDirectorateId(event.target.value);
+              setPage(1);
+            }}
           >
             <option value="">{tText("كل الهيئات والمديريات")}</option>
             {availableDirectorates.map((d) => (
@@ -173,10 +204,28 @@ export function ComplaintTypesAdmin() {
             <input
               className="field"
               value={searchName}
-              onChange={(event) => setSearchName(event.target.value)}
+              onChange={(event) => {
+                setSearchName(event.target.value);
+                setPage(1);
+              }}
               placeholder={tText("اكتب اسم النوع")}
             />
           </span>
+        </label>
+        <label className="field-label" style={{ minWidth: 180 }}>
+          <UiText source="الحالة" />
+          <select
+            className="field"
+            value={filterActive}
+            onChange={(event) => {
+              setFilterActive(event.target.value as "" | "true" | "false");
+              setPage(1);
+            }}
+          >
+            <option value="">{tText("الكل")}</option>
+            <option value="true">{tText("نشط")}</option>
+            <option value="false">{tText("معطل")}</option>
+          </select>
         </label>
       </div>
       {query.isLoading ? (
@@ -192,7 +241,7 @@ export function ComplaintTypesAdmin() {
         <>
           <div className="admin-role-meta muted">
             <span>
-              <Tags size={15} aria-hidden="true" /> {visibleTypes.length}{" "}
+              <Tags size={15} aria-hidden="true" /> {totalCount}{" "}
               <UiText source="نوع شكوى" />
             </span>
             <span>
@@ -246,44 +295,80 @@ export function ComplaintTypesAdmin() {
                       >
                         <Pencil size={16} aria-hidden="true" />
                       </button>
-                      {!type.is_system && (
-                        <button
-                          className="admin-icon-button"
-                          type="button"
-                          title={tText("حذف")}
-                          aria-label={`${tText("حذف")} ${type.name}`}
-                          disabled={save.busy}
-                          onClick={async () => {
-                            if (
-                              !window.confirm(
-                                `${tText("حذف النوع")} «${type.name}»؟ ${tText("لا يُحذف إن كان مرتبطًا بشكاوى.")}`,
-                              )
-                            )
-                              return;
-                            const ok = await save.run(() =>
-                              api(`/admin/complaint-types/${type.id}`, { method: "DELETE" }),
-                            );
-                            if (ok) void query.refetch();
-                          }}
-                        >
-                          <Trash2 size={16} aria-hidden="true" />
-                        </button>
-                      )}
+                      {(() => {
+  const typeMeta = type as ComplaintType & {
+    can_delete?: boolean;
+    has_complaints?: boolean;
+  };
+  const canDelete =
+    typeMeta.can_delete !== undefined
+      ? typeMeta.can_delete
+      : !type.is_system && !typeMeta.has_complaints;
+  return canDelete ? (
+    <button
+      className="admin-icon-button"
+      type="button"
+      title={tText("حذف")}
+      aria-label={`${tText("حذف")} ${type.name}`}
+      disabled={save.busy}
+      onClick={async () => {
+        if (
+          !window.confirm(
+            `${tText("حذف النوع")} «${type.name}»؟ ${tText("لا يُحذف إن كان مرتبطًا بشكاوى.")}`,
+          )
+        )
+          return;
+        const ok = await save.run(() =>
+          api(`/admin/complaint-types/${type.id}`, { method: "DELETE" }),
+        );
+        if (ok) void query.refetch();
+      }}
+    >
+      <Trash2 size={16} aria-hidden="true" />
+    </button>
+  ) : null;
+})()}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {isPaged && totalPages > 1 && (
+            <div
+              className="row"
+              style={{ justifyContent: "space-between", alignItems: "center", marginTop: 12 }}
+            >
+              <span className="muted">
+                {tText("صفحة")} {page} / {totalPages} ({totalCount} {tText("نوع شكوى")})
+              </span>
+              <div className="row" style={{ gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn secondary"
+                  disabled={page <= 1 || query.isLoading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  {tText("السابق")}
+                </button>
+                <button
+                  type="button"
+                  className="btn secondary"
+                  disabled={page >= totalPages || query.isLoading}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  {tText("التالي")}
+                </button>
+              </div>
+            </div>
+          )}
         </>
       ) : (
         <div className="admin-empty">
           <Tags size={24} aria-hidden="true" />
           <p>
             <UiText
-              source={
-                query.data?.length ? "لا توجد نتائج مطابقة للبحث." : "لا توجد أنواع شكاوى بعد."
-              }
+              source={hasFilters ? "لا توجد نتائج مطابقة للبحث." : "لا توجد أنواع شكاوى بعد."}
             />
           </p>
           <button className="btn" type="button" onClick={() => begin()}>
@@ -303,13 +388,14 @@ export function ComplaintTypesAdmin() {
               <label className="field-label">
                 <UiText source="الاسم بالعربية" />
                 <input
-                  className="field"
-                  required
-                  minLength={2}
-                  maxLength={50}
-                  value={form.name}
-                  onChange={(event) => setForm({ ...form, name: event.target.value })}
-                />
+  className="field"
+  required
+  minLength={2}
+  maxLength={50}
+  disabled={editingHasComplaints}
+  value={form.name}
+  onChange={(event) => setForm({ ...form, name: event.target.value })}
+/>
               </label>
               <label className="field-label">
                 <UiText source="المدة التقديرية" />
@@ -361,19 +447,19 @@ export function ComplaintTypesAdmin() {
               <label className="field-label full">
                 <UiText source="الهيئة أو المديرية المالكة للنوع" />
                 <select
-                  className="field"
-                  required
-                  disabled={Boolean(editing?.is_system)}
-                  value={form.directorate_id}
-                  onChange={(event) => setForm({ ...form, directorate_id: event.target.value })}
-                >
-                  <option value="">{tText("اختر الهيئة أو المديرية")}</option>
-                  {availableDirectorates.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.hierarchy_path ?? d.name}
-                    </option>
-                  ))}
-                </select>
+  className="field"
+  required
+  disabled={Boolean(editing?.is_system) || editingHasComplaints}
+  value={form.directorate_id}
+  onChange={(event) => setForm({ ...form, directorate_id: event.target.value })}
+>
+  <option value="">{tText("اختر الهيئة أو المديرية")}</option>
+  {availableDirectorates.map((d) => (
+    <option key={d.id} value={d.id}>
+      {d.hierarchy_path ?? d.name}
+    </option>
+  ))}
+</select>
               </label>
               <label className="row full">
                 <input

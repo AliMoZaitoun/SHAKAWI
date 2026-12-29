@@ -61,6 +61,25 @@ def public_types(lang: str | None = Query(default=None, max_length=35),
         if row.directorate_id is not None and directorate_available(db, row.directorate_id)
     ]
 
+def _serialize_admin_types(db: Session, rows: list[ComplaintType], lang: str | None):
+    type_ids = [r.id for r in rows]
+    used_ids: set[int] = set()
+    if type_ids:
+        used_ids = {
+            tid
+            for (tid,) in db.query(Complaint.complaint_type_id)
+            .filter(Complaint.complaint_type_id.in_(type_ids))
+            .distinct()
+            .all()
+        }
+    items = []
+    for row in rows:
+        data = complaint_type_data(row, lang)
+        has_complaints = row.id in used_ids
+        data["has_complaints"] = has_complaints
+        data["can_delete"] = (not row.is_system) and (not has_complaints)
+        items.append(data)
+    return items
 
 @router.get("/admin/complaint-types")
 def admin_types(
@@ -68,6 +87,11 @@ def admin_types(
     actor=Depends(manage),
     db: Session = Depends(get_db),
     directorate_id: int | None = None,
+    is_active: bool | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=150),
+    paginate: bool = Query(default=False),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
 ):
     scopes = permission_scopes(actor, "complaint_types.manage")
     query = db.query(ComplaintType).filter(ComplaintType.directorate_id.is_not(None))
@@ -79,7 +103,23 @@ def admin_types(
         if scopes is not None and directorate_id not in scopes:
             raise HTTPException(403, "Authority is outside your scope")
         query = query.filter(ComplaintType.directorate_id == directorate_id)
-    return [complaint_type_data(row, lang) for row in query.order_by(ComplaintType.id).all()]
+    if is_active is not None:
+        query = query.filter(ComplaintType.is_active.is_(is_active))
+    if search and search.strip():
+        query = query.filter(ComplaintType.name.ilike(f"%{search.strip()}%"))
+
+    ordered = query.order_by(ComplaintType.id)
+    if not paginate:
+        return _serialize_admin_types(db, ordered.all(), lang)
+
+    total = query.count()
+    rows = ordered.offset((page - 1) * page_size).limit(page_size).all()
+    return {
+        "items": _serialize_admin_types(db, rows, lang),
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
 
 
 @router.post("/admin/complaint-types", status_code=201)
@@ -130,6 +170,14 @@ def update_type(
         if directorate is None:
             raise HTTPException(422, "Authority not found")
         _scope_or_403(actor, directorate.id)
+        has_complaints = (
+        db.query(Complaint.id).filter(Complaint.complaint_type_id == row.id).first() is not None
+    )
+    if has_complaints:
+        if data.name.strip() != row.name.strip():
+            raise HTTPException(409, "لا يمكن تعديل اسم نوع مرتبط بشكاوى")
+        if data.directorate_id is not None and data.directorate_id != row.directorate_id:
+            raise HTTPException(409, "لا يمكن تغيير الهيئة أو المديرية لنوع مرتبط بشكاوى")
         row.directorate_id = directorate.id
     row.name = data.name
     row.description = data.description
