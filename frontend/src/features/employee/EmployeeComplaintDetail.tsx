@@ -1,9 +1,8 @@
 import { useState, useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronUp, Download } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { api } from "../../shared/api/client";
-import { downloadFile } from "../../shared/api/download";
 import { useResource, useSession } from "../../shared/api/hooks";
 import type {
   Complaint,
@@ -44,6 +43,7 @@ export function EmployeeComplaintDetail() {
 }
 
 function ComplaintSwitcher({ id }: { id: string }) {
+  const { tText } = useI18n();
   const navigate = useNavigate();
   const list = useQuery({
     queryKey: ["employee-complaints", "switcher"],
@@ -54,12 +54,12 @@ function ComplaintSwitcher({ id }: { id: string }) {
   const items = list.data;
   return (
     <label className="field-label" style={{ minWidth: 260, flex: 1 }}>
-      الانتقال إلى شكوى أخرى
+      {tText("الانتقال إلى شكوى أخرى")}
       <select
         className="field"
         value={items.some((c) => String(c.id) === id) ? id : ""}
         onChange={(event) => {
-          if (event.target.value) navigate(`/employee/complaints/${event.target.value} `);
+          if (event.target.value) navigate(`/employee/complaints/${event.target.value}`);
         }}
       >
         {!items.some((c) => String(c.id) === id) && <option value="">—</option>}
@@ -78,7 +78,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
   const cache = useQueryClient();
   const complaintQuery = useQuery({
     queryKey: ["employee-complaint", id],
-    queryFn: () => api<Complaint>(`/complaints/${id} `),
+    queryFn: () => api<Complaint>(`/complaints/${id}`),
     enabled: !!id,
     retry: false,
   });
@@ -231,12 +231,14 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
     }
   }
 
+  const priorityLabel = PRIORITIES.find(([value]) => value === complaint.priority)?.[1];
+
   return (
     <>
       <div className="row" style={{ alignItems: "end" }}>
         <Link className="btn secondary" to="/employee/complaints">
           <ArrowLeft size={15} />
-          العودة إلى السجل
+          {tText("العودة إلى السجل")}
         </Link>
         <ComplaintSwitcher id={id} />
       </div>
@@ -260,20 +262,20 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
         </button> */}
         {hasPermission(session, "complaints.notes.create", complaint.directorate_id) && (
           <button type="button" className="btn secondary" onClick={() => setDialog("note")}>
-            إضافة ملاحظة
+            {tText("إضافة ملاحظة")}
           </button>
         )}
         {hasPermission(session, "complaints.transfer", complaint.directorate_id) &&
           hasTransferTargets && (
             <button type="button" className="btn secondary" onClick={() => setDialog("transfer")}>
-              نقل الشكوى
+              {tText("نقل الشكوى")}
             </button>
           )}
         {(hasPermission(session, "evidence.read", complaint.directorate_id) ||
           hasPermission(session, "evidence.request", complaint.directorate_id) ||
           hasPermission(session, "public.review", complaint.directorate_id)) && (
           <Link className="btn secondary" to={`/employee/complaints/${id}/tools`}>
-            أدوات الأدلة والمراجعة
+            {tText("أدوات الأدلة والمراجعة")}
           </Link>
         )}
       </div>
@@ -297,13 +299,12 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
             <h1>{complaint.title}</h1>
             <p className="muted">{complaint.details}</p>
             <div className="row">
-              <span className="badge">{complaint.category}</span>
+              <span className="badge">{tText(complaint.category)}</span>
               <span className="badge">
-                {PRIORITIES.find(([value]) => value === complaint.priority)?.[1] ??
-                  complaint.priority}
+                {priorityLabel ? tText(priorityLabel) : complaint.priority}
               </span>
-              <span className="badge">{complaint.is_public ? "عامة" : "خاصة"}</span>
-              {archived && <span className="badge">مؤرشفة</span>}
+              <span className="badge">{tText(complaint.is_public ? "عامة" : "خاصة")}</span>
+              {archived && <span className="badge">{tText("مؤرشفة")}</span>}
             </div>
 
             {resolvedInfo && (
@@ -320,12 +321,11 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
                 }}
               >
                 <span>
-                  <strong>{lang === "en" ? "Resolved on:" : "تمت المعالجة في:"}</strong>{" "}
-                  {resolvedInfo.dateText}
+                  <strong>{tText("تمت المعالجة في:")}</strong> {resolvedInfo.dateText}
                 </span>
                 {resolvedInfo.durationText && (
                   <span className="badge">
-                    {lang === "en" ? "Duration:" : "المدة المستغرقة:"} {resolvedInfo.durationText}
+                    {tText("المدة المستغرقة:")} {resolvedInfo.durationText}
                   </span>
                 )}
               </div>
@@ -338,15 +338,15 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
                 style={{ marginTop: 12 }}
               >
                 {complaint.citizen.identity_check.status === "verified"
-                  ? "تحقق آلي: الاسم والكنية والرقم الوطني تطابق صورة الهوية"
+                  ? tText("تحقق آلي: الاسم والكنية والرقم الوطني تطابق صورة الهوية")
                   : complaint.citizen.identity_check.status === "review"
-                    ? `تحتاج مراجعة هوية المواطن: ${complaint.citizen.identity_check.reasons}`
-                    : `لم يُجرَ تحقق آلي: ${complaint.citizen.identity_check.reasons}`}
+                    ? `${tText("تحتاج مراجعة هوية المواطن:")} ${complaint.citizen.identity_check.reasons}`
+                    : `${tText("لم يُجرَ تحقق آلي:")} ${complaint.citizen.identity_check.reasons}`}
                 <br />
-                <small>الفحص الآلي مساعد فقط ولا يثبت أصالة البطاقة.</small>
+                <small>{tText("الفحص الآلي مساعد فقط ولا يثبت أصالة البطاقة.")}</small>
               </div>
             )}
-            <h3 style={{ marginTop: 24 }}>تحديث الشكوى</h3>
+            <h3 style={{ marginTop: 24 }}>{tText("تحديث الشكوى")}</h3>
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -375,7 +375,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
               }}
             >
               <label className="field-label">
-                الحالة
+                {tText("الحالة")}
                 <select
                   className="field"
                   value={status}
@@ -389,7 +389,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
                 </select>
               </label>
               <label className="field-label">
-                الأولوية
+                {tText("الأولوية")}
                 <select
                   className="field"
                   value={priority}
@@ -397,13 +397,13 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
                 >
                   {PRIORITIES.map(([value, label]) => (
                     <option key={value} value={value}>
-                      {label}
+                      {tText(label)}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="field-label">
-                نسبة التقدم: {progress}%
+                {tText("نسبة التقدم:")} {progress}%
                 <input
                   type="range"
                   min={0}
@@ -432,7 +432,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
               </label>
               {showResolution && (
                 <label className="field-label">
-                  تقرير الحل
+                  {tText("تقرير الحل")}
                   <textarea
                     className="field"
                     value={form.resolution_report ?? complaint.resolution_report}
@@ -440,7 +440,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
                   />
                 </label>
               )}
-              {/* <label className="field-label">
+               {/* <label className="field-label">
                 سبب التغيير (اختياري)
                 <input
                   className="field"
@@ -454,7 +454,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
                   busy || !hasPermission(session, "complaints.update", complaint.directorate_id)
                 }
               >
-                حفظ التحديث
+                {tText("حفظ التحديث")}
               </button>
             </form>
           </section>
@@ -529,7 +529,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
           />
 
           <section className="panel">
-            <h2>مرفقات الشكوى</h2>
+            <h2>{tText("مرفقات الشكوى")}</h2>
             {complaint.attachments?.map((file) =>
               file.is_available === false || !file.file_url ? (
                 <span className="badge" key={file.id}>
@@ -552,7 +552,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
       </div>
 
       {dialog === "note" && (
-        <Modal title="إضافة ملاحظة" onClose={() => setDialog(null)}>
+        <Modal title={tText("إضافة ملاحظة")} onClose={() => setDialog(null)}>
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -566,7 +566,7 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
             }}
           >
             <label className="field-label">
-              الملاحظة
+              {tText("الملاحظة")}
               <textarea
                 required
                 minLength={2}
@@ -576,30 +576,30 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
               />
             </label>
             <label className="field-label">
-              الجمهور
+              {tText("الجمهور")}
               <select
                 className="field"
                 value={audience}
                 onChange={(e) => setAudience(e.target.value as typeof audience)}
               >
-                <option value="internal">داخلية للموظفين</option>
-                <option value="private">للمواطن صاحب الشكوى</option>
-                <option value="public">عامة</option>
+                <option value="internal">{tText("داخلية للموظفين")}</option>
+                <option value="private">{tText("للمواطن صاحب الشكوى")}</option>
+                <option value="public">{tText("عامة")}</option>
               </select>
             </label>
             <div className="row">
               <button className="btn" disabled={busy}>
-                إضافة
+                {tText("إضافة")}
               </button>
               <button type="button" className="btn secondary" onClick={() => setDialog(null)}>
-                إلغاء
+                {tText("إلغاء")}
               </button>
             </div>
           </form>
         </Modal>
       )}
-
-      {/* {dialog === "transfer" && (
+      
+       {/* {dialog === "transfer" && (
         <Modal title="نقل الشكوى" onClose={() => setDialog(null)}>
           <form
             onSubmit={(event) => {

@@ -201,14 +201,14 @@ export function EmployeeProfileForm({
             <small>{tText("مسار الموظف التنظيمي الأساسي.")}</small>
           </label>
           <label className="employee-dialog-wide">
-            الدور (دور واحد لكل موظف)
+             {tText("الدور")}           
             <select
               className="field"
               required={!editing}
               value={form.role_id || (roles.length === 1 ? String(roles[0].id) : "")}
               onChange={(event) => setForm({ ...form, role_id: event.target.value })}
             >
-              {roles.length !== 1 && <option value="">اختر الدور</option>}
+              {roles.length !== 1 && <option value="">{tText("اختر الدور")} </option>}
               {roles.map((role) => (
                 <option key={role.id} value={role.id}>
                   {role.name}
