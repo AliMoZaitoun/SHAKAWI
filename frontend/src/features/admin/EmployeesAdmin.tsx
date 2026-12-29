@@ -60,7 +60,7 @@ export function EmployeesAdmin() {
     retry: false,
   });
   const roles = useResource<Role[]>("/admin/roles", lang, canAssignRoles);
-  const directorates = useResource<Directorate[]>("/admin/employees/directorates", lang);
+  const directorates = useResource<Directorate[]>("/admin/employees/directorates?active_only=true", lang);
   const manageableDirectorates = (directorates.data ?? []).filter(
     (item) => canManageGlobally || (employeeScope?.includes(item.id) ?? false),
   );

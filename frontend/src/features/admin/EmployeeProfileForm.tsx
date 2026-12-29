@@ -135,13 +135,25 @@ export function EmployeeProfileForm({
                   phone: "الهاتف",
                 }[key],
               )}
-              <input
+             <input
                 autoFocus={index === 0}
                 className="field"
                 type={key === "phone" ? "tel" : "text"}
+                inputMode={key === "phone" ? "numeric" : undefined}
+                dir={key === "phone" ? "ltr" : undefined}
+                maxLength={key === "phone" ? 10 : undefined}
+                pattern={key === "phone" ? "09[0-9]{8}" : undefined}
+                title={key === "phone" ? "يجب أن يبدأ الرقم بـ 09 ويتكون من 10 أرقام" : undefined}
+                placeholder={key === "phone" ? "09XXXXXXXX" : undefined}
                 required={true}
                 value={form[key]}
-                onChange={(event) => setForm({ ...form, [key]: event.target.value })}
+                onChange={(event) => {
+                  const value =
+                    key === "phone"
+                      ? event.target.value.replace(/\D/g, "").slice(0, 10)
+                      : event.target.value;
+                  setForm({ ...form, [key]: value });
+                }}
               />
             </label>
           ))}

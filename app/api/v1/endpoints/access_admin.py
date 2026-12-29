@@ -182,9 +182,15 @@ def employees(page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=10
 
 
 @router.get("/employees/directorates")
-def employee_directorates(actor=Depends(manage_employees), db: Session = Depends(get_db)):
-    """Return only directorates within the caller's employee-management scope."""
+def employee_directorates(
+    active_only: bool = Query(default=False),
+    actor=Depends(manage_employees),
+    db: Session = Depends(get_db),
+):
+    """Return directorates within the caller's employee-management scope."""
     query = db.query(Directorate)
+    if active_only:
+        query = query.filter(Directorate.is_active.is_(True))
     scopes = permission_scopes(actor, "employees.manage")
     if scopes is not None:
         if not scopes:
