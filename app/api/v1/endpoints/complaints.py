@@ -282,6 +282,63 @@ def download_complaint_pdf(complaint_id: int, employee=Depends(current_employee)
     return _download(exports.complaint_detail_pdf(complaint, notes),
                      f"complaint-{complaint.id}.pdf", "application/pdf")
 
+@router.get("/{complaint_id}/statement.pdf")
+def download_complaint_statement_pdf(
+    complaint_id: int,
+    request: Request,
+    lang: str = Query("ar", max_length=10),
+    sections: str | None = Query(None, max_length=400),
+    db: Session = Depends(get_db),
+):
+    complaint = find_complaint(db, complaint_id)
+
+    employee = None
+    try:
+        employee = current_employee(request, db)
+        authorize_complaint(employee, complaint)
+    except HTTPException:
+        employee = None
+        tracked = complaint.id in request.session.get("tracked_complaints", [])
+        if not (owns_citizen(request, complaint.citizen_id) or tracked):
+            raise HTTPException(403, "لا تملك صلاحية تحميل هذه الإفادة")
+
+    allowed_sections = {
+        "tracking_code", "title", "details", "directorate",
+        "category", "created_at", "status", "progress",
+        "resolution_report", "public_updates", "citizen_contact",
+    }
+    selected = None
+    if sections is not None:
+        selected = [s.strip() for s in sections.split(",") if s.strip() in allowed_sections]
+
+    public_notes = [
+        {"note": n.note, "created_at": n.created_at}
+        for n in sorted(complaint.notes, key=lambda n: n.id)
+        if not n.is_internal and n.audience == "public"
+    ]
+
+    attachments = [
+        item.original_name
+        for item, _ in db.query(StoredFile, ComplaintFile)
+        .join(ComplaintFile, ComplaintFile.file_id == StoredFile.id)
+        .filter(ComplaintFile.complaint_id == complaint.id)
+        .all()
+    ]
+
+    is_staff = employee is not None
+    pdf_bytes = exports.complaint_statement_pdf(
+        complaint,
+        sections=selected,
+        lang=lang,
+        directorate_name=complaint.directorate.name if complaint.directorate else "",
+        category_label=complaint_category_label(complaint, lang),
+        exporter_name=getattr(employee, "full_name", "") if is_staff else "",
+        attachments=attachments,
+        public_notes=public_notes,
+        include_citizen_contact=is_staff,
+    )
+    return _download(pdf_bytes, f"statement-{complaint.id}.pdf", "application/pdf")
+
 
 def _set_archived(db, employee, complaint_id, value):
     complaint = find_complaint(db, complaint_id)

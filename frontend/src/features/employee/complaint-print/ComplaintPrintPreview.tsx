@@ -1,11 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import { Check, FileText, Printer, Save, X } from "lucide-react";
+import { Check, FileText, Printer, Save, X, Download } from "lucide-react";
 import { api } from "../../../shared/api/client";
 import { useResource } from "../../../shared/api/hooks";
 import type { Complaint, Directorate } from "../../../shared/api/types";
 import { BrandMark, useBranding } from "../../../shared/branding/Branding";
 import { useI18n } from "../../../shared/i18n/I18n";
+import { downloadFile } from "../../../shared/api/download";
 import "./ComplaintPrintPreview.css";
 
 export type ComplaintPrintSection =
@@ -378,6 +379,7 @@ export function ComplaintPrintPreview({
   const [saveNotice, setSaveNotice] = useState("");
   const [saveTone, setSaveTone] = useState<"success" | "error" | "">("");
   const [savingDefaults, setSavingDefaults] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [exportNumber, setExportNumber] = useState("");
   const [exportedAt, setExportedAt] = useState("");
 
@@ -623,6 +625,23 @@ export function ComplaintPrintPreview({
       setSaveNotice(error instanceof Error ? error.message : tText("تعذر حفظ القالب الافتراضي."));
     } finally {
       setSavingDefaults(false);
+    }
+  }
+
+  async function handleDownloadPdf() {
+    setDownloadingPdf(true);
+    setSaveNotice("");
+    setSaveTone("");
+    try {
+      await downloadFile(
+        `/complaints/${complaint.id}/statement.pdf?lang=${lang}&sections=${encodeURIComponent(activeSections.join(","))}`,
+        `statement-${complaint.tracking_code || complaint.id}.pdf`,
+      );
+    } catch (error) {
+      setSaveTone("error");
+      setSaveNotice(error instanceof Error ? error.message : tText("تعذر تحميل ملف PDF."));
+    } finally {
+      setDownloadingPdf(false);
     }
   }
 
@@ -1026,9 +1045,14 @@ export function ComplaintPrintPreview({
                 >
                   {tText("إغلاق")}
                 </button>
-                <button className="cpp-print-button" onClick={() => window.print()} type="button">
-                  <Printer size={16} aria-hidden="true" />
-                  {tText("طباعة الإفادة")}
+                <button
+                  className="cpp-print-button"
+                  disabled={downloadingPdf || activeSections.length === 0}
+                  onClick={() => void handleDownloadPdf()}
+                  type="button"
+                >
+                  <Download size={16} aria-hidden="true" />
+                  {downloadingPdf ? tText("جارٍ التجهيز…") : tText("تحميل PDF")}
                 </button>
               </div>
             </footer>
