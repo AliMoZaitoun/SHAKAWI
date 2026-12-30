@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { LockKeyhole, RefreshCw } from "lucide-react";
 import { api } from "../../shared/api/client";
+import { useSession } from "../../shared/api/hooks";
 import { useI18n } from "../../shared/i18n/I18n";
 
 export function EmployeeLogin() {
   const { tText } = useI18n();
   const nav = useNavigate();
+  const session = useSession();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -17,6 +19,18 @@ export function EmployeeLogin() {
     queryFn: () => api<{ configured: boolean; demo_mode: boolean }>("/auth/config"),
     retry: false,
   });
+
+  if (session.isLoading) {
+    return (
+      <div className="panel" style={{ maxWidth: 470, margin: "35px auto" }}>
+        <div className="skeleton" aria-label={tText("جارٍ التحميل")} />
+      </div>
+    );
+  }
+
+  if (!session.error && session.data) {
+    return <Navigate to="/employee/complaints" replace />;
+  }
 
   return (
     <div className="panel" style={{ maxWidth: 470, margin: "35px auto" }}>
@@ -55,7 +69,7 @@ export function EmployeeLogin() {
           setError("");
           try {
             await api("/auth/login", { method: "POST", body: { username, password } });
-            nav("/employee/complaints");
+            nav("/employee/complaints", { replace: true });
           } catch (cause) {
             setError(cause instanceof Error ? cause.message : tText("تعذر تسجيل الدخول"));
           } finally {

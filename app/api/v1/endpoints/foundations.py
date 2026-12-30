@@ -52,7 +52,7 @@ def download(identifier: int, request: Request, db: Session = Depends(get_db)):
             # Whoever may verify a complaint's identity may see the photo sent with it.
             for complaint in db.query(Complaint).filter_by(identity_file_id=identifier).all():
                 try:
-                    authorize_complaint(employee, complaint, "complaints.update")
+                    authorize_complaint(employee, complaint, "files.identity.read")
                     allowed = True
                     break
                 except HTTPException:
