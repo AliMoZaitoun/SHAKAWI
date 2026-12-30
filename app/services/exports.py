@@ -783,3 +783,255 @@ def statistics_pdf(data, employee_name="", lang="ar", logo_path=None, directorat
     draw_footer()
     pdf.save()
     return out.getvalue()
+
+def _load_logo(logo_path=None, max_w_pt=62, max_h_pt=62):
+    from reportlab.platypus import Image as RLImage
+
+    path = Path(logo_path) if logo_path else None
+    if not path or not path.is_file():
+        if DEFAULT_LOGO_PATH.is_file():
+            path = DEFAULT_LOGO_PATH
+        elif IMAGES_DIR.is_dir():
+            for ext in ("*logo*.png", "*logo*.jpg", "*logo*.jpeg", "*.png", "*.jpg", "*.jpeg"):
+                found = sorted(IMAGES_DIR.glob(ext))
+                if found:
+                    path = found[0]
+                    break
+    if not path or not path.is_file():
+        return None
+    try:
+        from PIL import Image as PILImage
+        with PILImage.open(path) as im:
+            w, h = im.size
+        if not w or not h:
+            return None
+        ratio = min(max_w_pt / w, max_h_pt / h)
+        return RLImage(str(path), width=w * ratio, height=h * ratio)
+    except Exception:
+        return None
+
+
+def complaint_statement_pdf(
+    complaint,
+    *,
+    sections=None,
+    lang="ar",
+    title=None,
+    entity_name="",
+    directorate_name="",
+    country_name="",
+    system_name="",
+    exporter_name="",
+    exporter_role="",
+    attachments=None,
+    public_notes=None,
+    logo_path=None,
+    category_label="",
+    include_citizen_contact=False,
+) -> bytes:
+    from html import escape
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import (
+        HRFlowable,
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        Table,
+        TableStyle,
+    )
+
+    _register_font()
+
+    is_ar = not _is_en(lang)
+    align = 2 if is_ar else 0
+    brand = colors.HexColor("#1F4E5F")
+    muted = colors.HexColor("#64748B")
+    soft_bg = colors.HexColor("#F1F5F9")
+    border_c = colors.HexColor("#CBD5E1")
+
+    def txt(val):
+        s = "" if val is None else str(val).strip()
+        if not s:
+            return ""
+        return escape(shape(s) if is_ar else s)
+
+    default_sections = [
+        "tracking_code", "title", "details", "directorate",
+        "category", "created_at", "status", "progress",
+        "resolution_report", "public_updates",
+    ]
+    active = set(sections if sections is not None else default_sections)
+    if not include_citizen_contact:
+        active.discard("citizen_contact")
+
+    now = datetime.now()
+    tail = "".join(c for c in (complaint.tracking_code or "") if c.isalnum())[-6:].upper() or "000000"
+    export_no = f"{'ص' if is_ar else 'OUT'}-{now.strftime('%Y%m%d-%H%M')}-{tail}"
+    doc_title = title or ("إفادة متابعة شكوى" if is_ar else "Complaint Follow-up Statement")
+
+    buf = BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        rightMargin=15 * mm,
+        leftMargin=15 * mm,
+        topMargin=14 * mm,
+        bottomMargin=16 * mm,
+        title=doc_title,
+    )
+
+    s_title = ParagraphStyle("s_title", fontName=FONT_NAME, fontSize=15, leading=21, alignment=1, textColor=brand)
+    s_h2 = ParagraphStyle("s_h2", fontName=FONT_NAME, fontSize=11, leading=16, alignment=align, textColor=brand, spaceBefore=8, spaceAfter=4)
+    s_body = ParagraphStyle("s_body", fontName=FONT_NAME, fontSize=9.5, leading=15, alignment=align, textColor=colors.HexColor("#1E293B"))
+    s_label = ParagraphStyle("s_label", fontName=FONT_NAME, fontSize=9, leading=14, alignment=align, textColor=brand)
+    s_meta = ParagraphStyle("s_meta", fontName=FONT_NAME, fontSize=8.5, leading=13, alignment=0 if is_ar else 2, textColor=muted)
+    s_small = ParagraphStyle("s_small", fontName=FONT_NAME, fontSize=8, leading=12, alignment=align, textColor=muted)
+
+    story = []
+
+    logo = _load_logo(logo_path)
+    identity_lines = [
+        x for x in (
+            country_name,
+            entity_name,
+            directorate_name,
+            system_name or ("نظام الشكاوى الإلكتروني" if is_ar else "Complaints System"),
+        ) if x
+    ]
+    id_para = Paragraph("<br/>".join(txt(line) for line in identity_lines), s_body)
+    meta_para = Paragraph(
+        f"{txt('للاستخدام الرسمي' if is_ar else 'Official Use')}<br/>{escape(export_no)}<br/>{now.strftime('%Y-%m-%d %H:%M')}",
+        s_meta,
+    )
+
+    if is_ar:
+        head_row = [meta_para, id_para, logo or ""]
+        head_widths = [45 * mm, 107 * mm, 28 * mm]
+    else:
+        head_row = [logo or "", id_para, meta_para]
+        head_widths = [28 * mm, 107 * mm, 45 * mm]
+
+    header_tbl = Table([head_row], colWidths=head_widths)
+    header_tbl.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("ALIGN", (2 if is_ar else 0, 0), (2 if is_ar else 0, 0), "CENTER"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story.append(header_tbl)
+    story.append(Spacer(1, 3 * mm))
+    story.append(HRFlowable(width="100%", thickness=1.5, color=brand))
+    story.append(Spacer(1, 4 * mm))
+
+    story.append(Paragraph(txt(doc_title), s_title))
+    story.append(Paragraph(
+        txt(f"الموضوع: متابعة الشكوى رقم {complaint.tracking_code}" if is_ar else f"Subject: Complaint #{complaint.tracking_code}"),
+        ParagraphStyle("subj", fontName=FONT_NAME, fontSize=9.5, leading=14, alignment=1, textColor=muted),
+    ))
+    story.append(Spacer(1, 4 * mm))
+
+    created_str = complaint.created_at.strftime("%Y-%m-%d %H:%M") if getattr(complaint, "created_at", None) else "-"
+    progress_val = max(0, min(100, int(getattr(complaint, "progress", 0) or 0)))
+    status_key = _value(complaint.status)
+
+    field_defs = [
+        ("tracking_code", "رمز المتابعة" if is_ar else "Tracking code", complaint.tracking_code or "-"),
+        ("title", "عنوان الشكوى" if is_ar else "Title", complaint.title or "-"),
+        ("directorate", "الجهة المختصة" if is_ar else "Directorate", directorate_name or "-"),
+        ("category", "التصنيف" if is_ar else "Category", category_label or getattr(complaint, "category", "") or "-"),
+        ("created_at", "تاريخ التقديم" if is_ar else "Submitted at", created_str),
+        ("status", "الحالة" if is_ar else "Status", _label_status(status_key, lang)),
+        ("progress", "تقدم المعالجة" if is_ar else "Progress", f"{progress_val}%"),
+    ]
+    rows = []
+    for key, label, value in field_defs:
+        if key not in active:
+            continue
+        p_lbl = Paragraph(txt(label), s_label)
+        p_val = Paragraph(txt(value), s_body)
+        rows.append([p_val, p_lbl] if is_ar else [p_lbl, p_val])
+
+    if rows:
+        story.append(Paragraph(txt("بيانات الشكوى" if is_ar else "Complaint Details"), s_h2))
+        col_w = [132 * mm, 48 * mm] if is_ar else [48 * mm, 132 * mm]
+        tbl = Table(rows, colWidths=col_w, repeatRows=0)
+        tbl.setStyle(TableStyle([
+            ("GRID", (0, 0), (-1, -1), 0.5, border_c),
+            ("BACKGROUND", (1 if is_ar else 0, 0), (1 if is_ar else 0, -1), soft_bg),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 7),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+        ]))
+        story.append(tbl)
+        story.append(Spacer(1, 3 * mm))
+
+    empty_txt = "لا يوجد" if is_ar else "None"
+    if "details" in active:
+        story.append(Paragraph(txt("تفاصيل الشكوى" if is_ar else "Details"), s_h2))
+        story.append(Paragraph(txt(getattr(complaint, "details", "") or empty_txt), s_body))
+
+    if "resolution_report" in active:
+        story.append(Paragraph(txt("تقرير المعالجة" if is_ar else "Resolution Report"), s_h2))
+        story.append(Paragraph(txt(getattr(complaint, "resolution_report", "") or empty_txt), s_body))
+
+    if "public_updates" in active:
+        story.append(Paragraph(txt("التحديثات العامة" if is_ar else "Public Updates"), s_h2))
+        notes = public_notes or []
+        if not notes:
+            story.append(Paragraph(txt(empty_txt), s_small))
+        else:
+            for n in notes:
+                body = n.get("note", "") if isinstance(n, dict) else getattr(n, "note", "")
+                ts = n.get("created_at", "") if isinstance(n, dict) else getattr(n, "created_at", "")
+                ts_str = ts.strftime("%Y-%m-%d %H:%M") if hasattr(ts, "strftime") else str(ts or "")
+                story.append(Paragraph(txt(body) + (f"<br/><font size='7.5' color='#64748B'>{escape(ts_str)}</font>" if ts_str else ""), s_body))
+                story.append(Spacer(1, 1.5 * mm))
+
+    if "citizen_contact" in active and getattr(complaint, "citizen", None):
+        cit = complaint.citizen
+        full_name = " ".join(p for p in (getattr(cit, "first_name", ""), getattr(cit, "last_name", "")) if p)
+        story.append(Paragraph(txt("بيانات التواصل" if is_ar else "Contact Info"), s_h2))
+        story.append(Paragraph(txt(f"{'الاسم' if is_ar else 'Name'}: {full_name or empty_txt}   |   {'الهاتف' if is_ar else 'Phone'}: {getattr(cit, 'phone', '') or empty_txt}"), s_body))
+
+    story.append(Paragraph(txt("المرفقات" if is_ar else "Attachments"), s_h2))
+    att_names = [a for a in (attachments or []) if a]
+    if not att_names:
+        story.append(Paragraph(txt("لا يوجد مرفقات" if is_ar else "No attachments"), s_small))
+    else:
+        for i, name in enumerate(att_names, 1):
+            story.append(Paragraph(f"{i}. {txt(name)}", s_body))
+    story.append(Paragraph(
+        txt("أسماء المرفقات للعلم فقط، والملفات نفسها غير مضمّنة في هذه النسخة." if is_ar else "Attachment names are listed for reference only; files are not embedded."),
+        s_small,
+    ))
+
+    story.append(Spacer(1, 8 * mm))
+    sign_left = Paragraph(txt("التوقيع" if is_ar else "Signature") + "<br/><br/>____________________", s_small)
+    sign_right = Paragraph(txt(f"المُعد: {exporter_name or '-'}" if is_ar else f"Prepared by: {exporter_name or '-'}") + (f"<br/>{txt(exporter_role)}" if exporter_role else ""), s_body)
+    sign_tbl = Table([[sign_left, sign_right] if is_ar else [sign_right, sign_left]], colWidths=[90 * mm, 90 * mm])
+    sign_tbl.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    story.append(sign_tbl)
+
+    story.append(Spacer(1, 6 * mm))
+    story.append(HRFlowable(width="100%", thickness=0.5, color=border_c))
+    story.append(Paragraph(
+        txt("أُخرجت هذه الإفادة آلياً من النظام للعلم بمتابعة الشكوى (نسخة غير مختومة)." if is_ar else "Auto-generated follow-up statement (unstamped copy)."),
+        s_small,
+    ))
+
+    def _draw_footer(canvas, d):
+        canvas.saveState()
+        canvas.setFont(FONT_NAME, 7.5)
+        canvas.setFillColor(muted)
+        canvas.drawCentredString(A4[0] / 2, 9 * mm, f"{export_no}  |  {canvas.getPageNumber()}")
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=_draw_footer, onLaterPages=_draw_footer)
+    pdf_bytes = buf.getvalue()
+    buf.close()
+    return pdf_bytes

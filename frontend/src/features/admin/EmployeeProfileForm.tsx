@@ -31,7 +31,7 @@ export function EmployeeProfileForm({
   form: EmployeeDraft;
   editing: Employee | null;
   directorates: Directorate[];
-  roles?: { id: number; name: string }[];
+  roles?: { id: number; name: string; code?: string }[];
   requireDirectorate?: boolean;
   busy: boolean;
   setForm: Dispatch<SetStateAction<EmployeeDraft>>;
@@ -44,6 +44,10 @@ export function EmployeeProfileForm({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const legacyMulti = (editing?.role_assignments.length ?? 0) > 1;
   const [confirmLegacy, setConfirmLegacy] = useState(false);
+
+  const visibleRoles = roles.filter(
+    (role) => role.code !== "sub_authority_manager" || String(role.id) === form.role_id,
+  );
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -135,7 +139,7 @@ export function EmployeeProfileForm({
                   phone: "الهاتف",
                 }[key],
               )}
-             <input
+              <input
                 autoFocus={index === 0}
                 className="field"
                 type={key === "phone" ? "tel" : "text"}
@@ -201,15 +205,15 @@ export function EmployeeProfileForm({
             <small>{tText("مسار الموظف التنظيمي الأساسي.")}</small>
           </label>
           <label className="employee-dialog-wide">
-             {tText("الدور")}           
+            {tText("الدور")}
             <select
               className="field"
               required={!editing}
-              value={form.role_id || (roles.length === 1 ? String(roles[0].id) : "")}
+              value={form.role_id || (visibleRoles.length === 1 ? String(visibleRoles[0].id) : "")}
               onChange={(event) => setForm({ ...form, role_id: event.target.value })}
             >
-              {roles.length !== 1 && <option value="">{tText("اختر الدور")} </option>}
-              {roles.map((role) => (
+              {visibleRoles.length !== 1 && <option value="">{tText("اختر الدور")}</option>}
+              {visibleRoles.map((role) => (
                 <option key={role.id} value={role.id}>
                   {role.name}
                 </option>
