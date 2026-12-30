@@ -169,6 +169,7 @@ export function DirectoratesAdmin() {
     <AdminPage
       title="إدارة المديريات"
       required="directorates.manage"
+      globalOnly={false}
       subtitle="إنشاء وتعديل المديريات. عند وجود شكاوى مرتبطة، عطّل المديرية بدل حذفها."
       headerAction={
         <button className="btn" type="button" disabled={save.busy} onClick={() => begin()}>

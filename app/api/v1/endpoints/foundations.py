@@ -9,7 +9,7 @@ from app.models.foundations import (
     StoredFile, ComplaintFile, CitizenFile, EvidenceReplyFile, AuditEvent, ComplaintHistory,
 )
 from app.models.complaint import Complaint, EvidenceReply, EvidenceRequest
-from app.models.user import Citizen
+from app.models.user import Citizen,User
 from app.services.access import require_permission, check_permission
 from app.services.file_catalog import protected_path, read_protected_file
 from app.services.access_admin import directorate_or_422
@@ -144,10 +144,30 @@ def history(identifier: int, request: Request, page: int = Query(1, ge=1),
               "new_directorate_id", "old_progress", "new_progress", "created_at"]
     if staff:
         fields += ["actor_user_id", "reason", "source", "request_id"]
-    return {"total": query.count(), "page": page, "items": [
-        {key: getattr(row, key) for key in fields}
-        for row in query.order_by(ComplaintHistory.id).offset((page - 1) * page_size).limit(page_size)]}
 
+    total = query.count()
+    rows = query.order_by(ComplaintHistory.id).offset((page - 1) * page_size).limit(page_size).all()
+
+    actors = {}
+    if staff:
+        actor_ids = {row.actor_user_id for row in rows if row.actor_user_id is not None}
+        if actor_ids:
+            for user in db.query(User).filter(User.id.in_(actor_ids)).all():
+                actors[user.id] = {
+                    "actor_username": getattr(user, "username", None),
+                    "actor_name": getattr(user, "full_name", None) or getattr(user, "username", None),
+                }
+
+    items = []
+    for row in rows:
+        item = {key: getattr(row, key) for key in fields}
+        if staff:
+            actor_info = actors.get(row.actor_user_id) or {}
+            item["actor_username"] = actor_info.get("actor_username")
+            item["actor_name"] = actor_info.get("actor_name")
+        items.append(item)
+
+    return {"total": total, "page": page, "items": items}
 
 class TransferInput(BaseModel):
     directorate_id: int = Field(gt=0)

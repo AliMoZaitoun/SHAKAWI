@@ -7,6 +7,8 @@ from app.services import exports
 from app.models.complaint import PriorityEnum
 from app.services.identity_check import result_data as identity_check_data
 from sqlalchemy.orm import Session, selectinload
+from app.models.foundations import AuditEvent
+from sqlalchemy.exc import IntegrityError
 
 from app.core.security import (
     authorize_complaint, authorize_owner, bot_may_read, can_submit, check_recovery_rate,
@@ -86,15 +88,22 @@ def complaint_data(db, complaint, staff=False, employee=None):
                                      if complaint.identity_file_id else None)
         data["identity_verified_at"] = complaint.identity_verified_at
     if not staff or (employee and has_permission(employee, "complaints.files.read", complaint.directorate_id)):
-        for item, link in db.query(StoredFile, ComplaintFile).join(
-            ComplaintFile, ComplaintFile.file_id == StoredFile.id,
-        ).filter(ComplaintFile.complaint_id == complaint.id).all():
+        rows = (
+            db.query(StoredFile, ComplaintFile, Attachment)
+            .join(ComplaintFile, ComplaintFile.file_id == StoredFile.id)
+            .outerjoin(Attachment, Attachment.id == ComplaintFile.legacy_attachment_id)
+            .filter(ComplaintFile.complaint_id == complaint.id)
+            .all()
+        )
+        for item, link, att in rows:
+            is_resolution = bool(att and att.attachable_type == "complaint_resolution")
             data["attachments"].append({
                 "id": link.legacy_attachment_id or item.id, "file_id": item.id,
                 "name": item.original_name,
                 "file_type": item.mime_type,
                 "is_available": item.purged_at is None,
-                "file_url": f"/api/v1/files/{item.id}/download" if item.purged_at is None else None,
+                "is_resolution": is_resolution,
+                "file_url": f"/api/v1/files/{item.id}/download" if item.purged_at is None else None,        
             })
     return data
 
@@ -117,6 +126,40 @@ def verify_identity(complaint_id: int, employee=Depends(current_employee),
     db.commit()
     return {"id": complaint.id, "identity_verified_at": complaint.identity_verified_at}
 
+@router.delete("/{complaint_id}/attachments/{attachment_id}")
+def delete_resolution_attachment(
+    complaint_id: int,
+    attachment_id: int,
+    employee=Depends(current_employee),
+    db: Session = Depends(get_db),
+):
+    complaint = find_complaint(db, complaint_id)
+    authorize_complaint(employee, complaint, "complaints.update")
+    link = db.query(ComplaintFile).filter_by(
+        complaint_id=complaint_id, legacy_attachment_id=attachment_id
+    ).first()
+    if not link:
+        raise HTTPException(404, "المرفق غير موجود")
+    att = db.get(Attachment, attachment_id)
+    if not att or att.attachable_type != "complaint_resolution":
+        raise HTTPException(403, "يمكن حذف مرفقات الحل فقط")
+
+    file_path = att.file_path
+    try:
+        db.delete(link)
+        db.flush()  # حذف السطر المرتبط أولاً قبل حذف Attachment
+        db.delete(att)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="لا يمكن حذف المرفق لوجود ارتباطات تمنع حذفه في قاعدة البيانات.",
+        )
+
+    if file_path:
+        Path(file_path).unlink(missing_ok=True)
+    return {"message": "تم حذف مرفق الحل"}
 
 @router.post("/{complaint_id}/public-review")
 async def review_public_text(complaint_id: int, data: ReviewInput,
@@ -302,10 +345,28 @@ def unarchive_complaint(complaint_id: int, employee=Depends(current_employee), d
     return _set_archived(db, employee, complaint_id, False)
 
 
+from app.models.access import Directorate  # تأكد من الاستيراد في أعلى الملف
+
+
 @router.get("/track/{tracking_code}")
-def track(tracking_code: str, request: Request, db: Session = Depends(get_db)):
+def track(
+    tracking_code: str,
+    request: Request,
+    guid: str | None = Query(default=None, max_length=100),
+    db: Session = Depends(get_db),
+):
     check_recovery_rate(request)
-    complaint = db.query(Complaint).filter_by(tracking_code=tracking_code.strip().upper()).first()
+    query = db.query(Complaint).filter(
+        Complaint.tracking_code == tracking_code.strip().upper()
+    )
+
+    if guid and guid.strip():
+        directorate = db.query(Directorate).filter_by(public_id=guid.strip()).first()
+        if not directorate:
+            raise HTTPException(404, "رمز التتبع غير موجود")
+        query = query.filter(Complaint.directorate_id == directorate.id)
+
+    complaint = query.first()
     if not complaint:
         raise HTTPException(404, "رمز التتبع غير موجود")
     request.session["tracked_complaints"] = (
@@ -349,18 +410,28 @@ def get_complaint(complaint_id: int, request: Request, db: Session = Depends(get
 
 
 @router.post("/{complaint_id}/attachments/")
-async def upload_attachment(complaint_id: int, request: Request, file: UploadFile = File(...),
-                            db: Session = Depends(get_db)):
+async def upload_attachment(
+    complaint_id: int,
+    request: Request,
+    file: UploadFile = File(...),
+    purpose: str = Query(default="complaint", pattern="^(complaint|resolution)$"),
+    db: Session = Depends(get_db),
+):
     complaint = find_complaint(db, complaint_id)
-    if is_bot(request):
+    if purpose == "resolution":
+        employee = current_employee(request, db)
+        authorize_complaint(employee, complaint, "complaints.update")
+    elif is_bot(request):
         require_bot_owner(request, db, complaint.citizen_id)
-    if (not is_bot(request) and not owns_citizen(request, complaint.citizen_id)
+    elif (not owns_citizen(request, complaint.citizen_id)
             and complaint.id not in request.session.get("filed_complaints", [])):
         employee = current_employee(request, db)
         authorize_complaint(employee, complaint, "complaints.update")
+
     path = await save_upload(file, db, directorate_id=complaint.directorate_id)
+    attachable_type = "complaint_resolution" if purpose == "resolution" else "complaint"
     item = Attachment(file_path=path, file_type=file.content_type or "unknown",
-                      attachable_type="complaint", attachable_id=complaint_id)
+                      attachable_type=attachable_type, attachable_id=complaint_id)
     item._original_name = Path((file.filename or Path(path).name).replace("\\", "/")).name
     db.add(item)
     try:
@@ -372,6 +443,7 @@ async def upload_attachment(complaint_id: int, request: Request, file: UploadFil
     db.refresh(item)
     link = db.query(ComplaintFile).filter_by(legacy_attachment_id=item.id).one()
     return {"id": item.id, "file_id": link.file_id, "file_path": path,
+            "is_resolution": purpose == "resolution",
             "file_url": f"/api/v1/files/{link.file_id}/download", "message": "تم حفظ المرفق"}
 
 

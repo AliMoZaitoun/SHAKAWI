@@ -158,9 +158,10 @@ const [form, setForm] = useState<FormState>(blank);
   }
 
   return (
-    <AdminPage
+   <AdminPage
       title="أنواع الشكاوى"
       required="complaint_types.manage"
+      globalOnly={false}
       subtitle="أضف أنواعًا موحّدة، وحدد المدة التقديرية ووصفًا يساعد المواطن على إعداد شكواه."
       headerAction={
         <button className="btn" type="button" disabled={save.busy} onClick={() => begin()}>

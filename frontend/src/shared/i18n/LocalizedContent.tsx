@@ -1143,6 +1143,22 @@ export const english: Record<string, string> = {
   "تم تأكيد الهوية": "Identity verified",
   "تأكدت من الهوية": "Identity confirmed",
   "شكاوى أخرى لنفس المواطن": "Other complaints by the same citizen",
+  "الملفات التالية تتجاوز الحجم المسموح": "The following files exceed the allowed size",
+  "إرفاق تقرير": "Attach report",
+  "بواسطة": "by",
+  "لا توجد مرفقات للشكوى.": "No complaint attachments.",
+  "مرفقات الحل": "Resolution attachments",
+  "لا توجد مرفقات حل بعد.": "No resolution attachments yet.",
+  "نسخ رمز الشكوى": "Copy tracking code",
+  "تم النسخ": "Copied",
+  "تعذر نسخ رمز الشكوى.": "Failed to copy tracking code.",
+  "لصق الرمز": "Paste code",
+  "رفع ملف الرمز (.txt)": "Upload code file (.txt)",
+  "الحافظة فارغة. انسخ رمز المتابعة أولاً.": "Clipboard is empty. Copy the tracking code first.",
+  "تعذر اللصق تلقائيًا. اضغط داخل الحقل ثم اختر «لصق».": "Could not paste automatically. Tap inside the field and choose Paste.",
+  "الملف المختار كبير جدًا. اختر ملف رمز المتابعة النصي (.txt).": "The selected file is too large. Please choose the tracking code text file (.txt).",
+  "لم يُعثر على رمز متابعة صالح داخل الملف.": "No valid tracking code was found in the file.",
+  "تعذر قراءة الملف المختار.": "Could not read the selected file."
 };
 
 export function translateUiText(source: string, language: "ar" | "en") {

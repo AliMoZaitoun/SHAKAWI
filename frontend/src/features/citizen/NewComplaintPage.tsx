@@ -20,6 +20,31 @@ import { useConfirm } from "@/shared/ui/ConfirmDialog";
 
 const CITIZEN_SESSION_KEY = "shakwa_citizen_profile";
 
+type UploadLimits = {
+  image?: number;
+  audio?: number;
+  video?: number;
+  document?: number;
+};
+
+function getFileCategory(file: File): keyof UploadLimits {
+  if (file.type.startsWith("image/")) return "image";
+  if (file.type.startsWith("audio/")) return "audio";
+  if (file.type.startsWith("video/")) return "video";
+  return "document";
+}
+
+function getFileLimitBytes(file: File, limits?: UploadLimits | null): number | null {
+  if (!limits) return null;
+  const value = limits[getFileCategory(file)];
+  return typeof value === "number" && value > 0 ? value : null;
+}
+
+function formatSize(bytes: number) {
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1 ? `${Number(mb.toFixed(2))} MB` : `${Math.round(bytes / 1024)} KB`;
+}
+
 function loadSavedCitizen() {
   try {
     const raw = window.sessionStorage.getItem(CITIZEN_SESSION_KEY);
@@ -89,10 +114,23 @@ export function NewComplaintPage() {
     lang,
     !!form.directorate_id,
   );
+  const uploadLimitsQuery = useResource<{
+    directorate_id: number;
+    upload_limits: UploadLimits;
+  }>(
+    form.directorate_id
+      ? `/public/upload-limits/${form.directorate_id}`
+      : "/public/upload-limits/0",
+    lang,
+    !!form.directorate_id,
+  );
+  const uploadLimits = uploadLimitsQuery.data?.upload_limits ?? null;
+
   const [idPhoto, setIdPhoto] = useState<File | null>(null);
   const [idPhotoUploaded, setIdPhotoUploaded] = useState(false);
   const idPhotoInputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
+  const [attachmentError, setAttachmentError] = useState("");
   const [citizenId, setCitizenId] = useState<number | null>(null);
   const [complaint, setComplaint] = useState<Complaint | null>(null);
   const [busy, setBusy] = useState(false);
@@ -118,14 +156,40 @@ export function NewComplaintPage() {
 
   function addFiles(selectedList: FileList | null) {
     if (!selectedList || selectedList.length === 0) return;
+    setAttachmentError("");
+
     const incoming = Array.from(selectedList);
-    setFiles((previous) => {
-      const existingKeys = new Set(previous.map((f) => `${f.name}-${f.size}-${f.lastModified}`));
-      const uniqueIncoming = incoming.filter(
-        (f) => !existingKeys.has(`${f.name}-${f.size}-${f.lastModified}`),
+    const valid: File[] = [];
+    const rejected: string[] = [];
+
+    for (const file of incoming) {
+      const limit = getFileLimitBytes(file, uploadLimits);
+      if (limit !== null && file.size > limit) {
+        rejected.push(
+          `${file.name} (${formatSize(file.size)} / ${lang === "en" ? "max" : "المسموح"} ${formatSize(limit)})`,
+        );
+      } else {
+        valid.push(file);
+      }
+    }
+
+    if (rejected.length > 0) {
+      setAttachmentError(
+        lang === "en"
+          ? `These files exceed the allowed size for this authority: ${rejected.join(", ")}`
+          : `الملفات التالية تتجاوز الحجم المسموح لهذه الهيئة: ${rejected.join("، ")}`,
       );
-      return [...previous, ...uniqueIncoming];
-    });
+    }
+
+    if (valid.length > 0) {
+      setFiles((previous) => {
+        const existingKeys = new Set(previous.map((f) => `${f.name}-${f.size}-${f.lastModified}`));
+        const uniqueIncoming = valid.filter(
+          (f) => !existingKeys.has(`${f.name}-${f.size}-${f.lastModified}`),
+        );
+        return [...previous, ...uniqueIncoming];
+      });
+    }
   }
 
   async function startNewComplaint() {
@@ -144,6 +208,7 @@ export function NewComplaintPage() {
     setComplaint(null);
     setCreatedId(null);
     setFiles([]);
+    setAttachmentError("");
     setIdPhoto(null);
     setIdPhotoUploaded(false);
     setCitizenId(null);
@@ -179,6 +244,11 @@ export function NewComplaintPage() {
     }
     if (!idPhoto && !idPhotoUploaded) {
       nextErrors.id_photo = tText("صورة الهوية مطلوبة.");
+    } else if (idPhoto && uploadLimits?.image && idPhoto.size > uploadLimits.image) {
+      nextErrors.id_photo =
+        lang === "en"
+          ? `ID image (${formatSize(idPhoto.size)}) exceeds the allowed limit (${formatSize(uploadLimits.image)}).`
+          : `حجم صورة الهوية (${formatSize(idPhoto.size)}) يتجاوز الحد المسموح (${formatSize(uploadLimits.image)}).`;
     }
     return nextErrors;
   }
@@ -273,9 +343,6 @@ export function NewComplaintPage() {
       setBrandAuthority("");
       return;
     }
-    // The authority scope is an opaque GUID. Default the complaint to that
-    // authority's own integer id once it resolves (the catalog lists it and its
-    // active descendants), and clear any type chosen for a different target.
     const authorityId = scopedAuthority.data?.id;
     setForm((previous) => ({
       ...previous,
@@ -301,7 +368,23 @@ export function NewComplaintPage() {
       return;
     }
 
+    const oversized = files.find((file) => {
+      const limit = getFileLimitBytes(file, uploadLimits);
+      return limit !== null && file.size > limit;
+    });
+    if (oversized) {
+      const limit = getFileLimitBytes(oversized, uploadLimits)!;
+      setAttachmentError(
+        lang === "en"
+          ? `The file "${oversized.name}" (${formatSize(oversized.size)}) exceeds the allowed limit (${formatSize(limit)}).`
+          : `حجم الملف «${oversized.name}» (${formatSize(oversized.size)}) يتجاوز الحد المسموح (${formatSize(limit)}).`,
+      );
+      setError(tText("يرجى إزالة الملفات التي تتجاوز الحجم المسموح قبل الإرسال."));
+      return;
+    }
+
     setFieldErrors({});
+    setAttachmentError("");
     setBusy(true);
     setBusyStage(tText("جارٍ التحقق من البيانات…"));
     setError("");
@@ -332,7 +415,7 @@ export function NewComplaintPage() {
             idPhoto,
           );
         } catch (cause) {
-          setStep(1); // let the citizen pick another photo
+          setStep(1);
           throw cause;
         }
         setIdPhotoUploaded(true);
@@ -686,12 +769,33 @@ export function NewComplaintPage() {
                   onChange={(event) => {
                     const selected = event.target.files?.[0];
                     if (!selected) return;
+                    const imageLimit = uploadLimits?.image ?? null;
+                    if (imageLimit !== null && selected.size > imageLimit) {
+                      setIdPhoto(null);
+                      setIdPhotoUploaded(false);
+                      event.target.value = "";
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        id_photo:
+                          lang === "en"
+                            ? `ID image (${formatSize(selected.size)}) exceeds the allowed limit (${formatSize(imageLimit)}).`
+                            : `حجم صورة الهوية (${formatSize(selected.size)}) يتجاوز الحد المسموح (${formatSize(imageLimit)}).`,
+                      }));
+                      return;
+                    }
                     setIdPhoto(selected);
                     setIdPhotoUploaded(false);
                     clearFieldError("id_photo");
                   }}
                   ref={idPhotoInputRef}
                 />
+                {uploadLimits?.image && (
+                  <small className="muted" style={{ display: "block", marginTop: 4 }}>
+                    {lang === "en"
+                      ? `Maximum ID image size: ${formatSize(uploadLimits.image)}`
+                      : `الحد الأقصى لحجم صورة الهوية: ${formatSize(uploadLimits.image)}`}
+                  </small>
+                )}
                 {fieldErrors.id_photo && (
                   <p
                     className="muted"
@@ -773,6 +877,7 @@ export function NewComplaintPage() {
                     const next = event.target.value;
                     set("directorate_id", next);
                     set("complaint_type_id", "");
+                    setAttachmentError("");
                     setBrandAuthority(next);
                   }}
                 >
@@ -891,6 +996,22 @@ export function NewComplaintPage() {
                     event.target.value = "";
                   }}
                 />
+                {uploadLimits && (
+                  <small className="muted" style={{ display: "block", marginTop: 4 }}>
+                    {lang === "en"
+                      ? `Limits — Image: ${formatSize(uploadLimits.image ?? 0)}, Document: ${formatSize(uploadLimits.document ?? 0)}, Video: ${formatSize(uploadLimits.video ?? 0)}, Audio: ${formatSize(uploadLimits.audio ?? 0)}`
+                      : `الحد الأقصى — صورة: ${formatSize(uploadLimits.image ?? 0)}، مستند: ${formatSize(uploadLimits.document ?? 0)}، فيديو: ${formatSize(uploadLimits.video ?? 0)}، صوت: ${formatSize(uploadLimits.audio ?? 0)}`}
+                  </small>
+                )}
+                {attachmentError && (
+                  <p
+                    className="muted"
+                    role="alert"
+                    style={{ color: "var(--danger, #b42318)", marginTop: 4 }}
+                  >
+                    {attachmentError}
+                  </p>
+                )}
               </Field>
               <div className="form-field full">
                 <p className="muted">

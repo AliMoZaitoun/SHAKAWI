@@ -8,7 +8,7 @@ from app.core.security import current_employee
 from app.db.session import engine, get_db
 from app.models.access import Directorate
 from app.services import authority_settings as svc
-from app.services.access import check_permission, permission_scopes, require_permission
+from app.services.access import permission_scopes, require_permission
 
 router = APIRouter()
 PERMISSION = "authority.settings.manage"
@@ -30,12 +30,23 @@ def _require(actor, directorate_id, db):
         raise HTTPException(404, "Authority not found")
     if row.parent_id is not None:
         raise HTTPException(422, "Settings can only be managed on a main authority")
-    check_permission(actor, PERMISSION, directorate_id)
+    scopes = permission_scopes(actor, PERMISSION)
+    if scopes is not None:
+        roots_in_scope = {
+            svc.root_directorate(db, scope).id
+            for scope in scopes
+            if svc.root_directorate(db, scope) is not None
+        }
+        if directorate_id not in roots_in_scope:
+            raise HTTPException(403, "لا تملك الصلاحية المطلوبة ضمن هذا النطاق")
     return row
 
 
 @router.get("/admin/authority-settings")
-def list_settings(actor=Depends(require_permission(PERMISSION)), db: Session = Depends(get_db)):
+def list_settings(
+    actor=Depends(require_permission(PERMISSION, global_only=False)),
+    db: Session = Depends(get_db),
+):
     result = [svc.settings_data(db, i) for i in _visible_ids(actor, db)]
     db.commit()
     return result
@@ -47,6 +58,19 @@ def read_settings(directorate_id: int, actor=Depends(current_employee), db: Sess
     data = svc.settings_data(db, directorate_id)
     db.commit()
     return data
+
+
+@router.get("/public/upload-limits/{directorate_id}")
+def public_upload_limits(directorate_id: int, db: Session = Depends(get_db)):
+    row = db.get(Directorate, directorate_id)
+    if row is None:
+        raise HTTPException(404, "Authority not found")
+    root = svc.root_directorate(db, directorate_id)
+    data = svc.settings_data(db, root.id) if root is not None else {}
+    return {
+        "directorate_id": directorate_id,
+        "upload_limits": data.get("upload_limits") or {},
+    }
 
 
 @router.put("/admin/authority-settings/{directorate_id}")

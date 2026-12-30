@@ -7,6 +7,7 @@ import type { Complaint } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
 import { complaintStatusLabel } from "./permissions";
 import { useConfirm } from "@/shared/ui/ConfirmDialog";
+import { STATUS_COLORS } from "./ComplaintFilters";
 
 type Applicant = { first_name: string; last_name: string; phone: string; national_id: string };
 type StaffComplaint = Complaint & {
@@ -57,32 +58,22 @@ function IdentityPhoto({ url }: { url: string }) {
 export function CitizenPanel({
   complaint,
   canVerify,
+  hideOthers = false,
 }: {
   complaint: Complaint;
   canVerify: boolean;
+  hideOthers?: boolean;
 }) {
   const { lang, tText } = useI18n();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { confirm } = useConfirm();
-  const [othersOpen, setOthersOpen] = useState(true);
-  const [showAllOthers, setShowAllOthers] = useState(false);
   const { identity_file_url: photo, identity_verified_at: verifiedAt } =
     complaint as StaffComplaint;
   const applicant = applicantOf(complaint);
 
-  // Limited by the server to the complaints this employee is allowed to see.
-  const all = useQuery({
-    queryKey: ["employee-complaints", "all"],
-    queryFn: () => api<Complaint[]>("/complaints/"),
-    retry: false,
-  });
   if (!applicant) return null;
-  const others = (all.data ?? []).filter(
-    (item) => item.id !== complaint.id && applicantOf(item)?.national_id === applicant.national_id,
-  );
-  const visibleOthers = showAllOthers ? others : others.slice(0, VISIBLE_LIMIT);
 
   async function verify() {
     const ok = await confirm({
@@ -143,48 +134,80 @@ export function CitizenPanel({
         )}
       </section>
 
-      {others.length > 0 && (
-        <section className="panel">
-          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-            <h3 style={{ margin: 0 }}>
-              {tText("شكاوى أخرى لنفس المواطن")} ({others.length})
-            </h3>
+      {!hideOthers && <OtherCitizenComplaintsPanel complaint={complaint} />}
+    </>
+  );
+}
+
+export function OtherCitizenComplaintsPanel({ complaint }: { complaint: Complaint }) {
+  const { lang, tText } = useI18n();
+  const [othersOpen, setOthersOpen] = useState(true);
+  const [showAllOthers, setShowAllOthers] = useState(false);
+  const applicant = applicantOf(complaint);
+
+  // Limited by the server to the complaints this employee is allowed to see.
+  const all = useQuery({
+    queryKey: ["employee-complaints", "all"],
+    queryFn: () => api<Complaint[]>("/complaints/"),
+    retry: false,
+  });
+
+  if (!applicant) return null;
+  const others = (all.data ?? []).filter(
+    (item) => item.id !== complaint.id && applicantOf(item)?.national_id === applicant.national_id,
+  );
+  if (!others.length) return null;
+  const visibleOthers = showAllOthers ? others : others.slice(0, VISIBLE_LIMIT);
+
+  return (
+    <section className="panel">
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <h3 style={{ margin: 0 }}>
+          {tText("شكاوى أخرى لنفس المواطن")} ({others.length})
+        </h3>
+        <button
+          type="button"
+          className="btn secondary"
+          aria-expanded={othersOpen}
+          onClick={() => setOthersOpen((open) => !open)}
+          style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+        >
+          {othersOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          {othersOpen ? tText("طي") : tText("عرض")}
+        </button>
+      </div>
+
+      {othersOpen && (
+        <div style={{ marginTop: 12 }}>
+          <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+            {visibleOthers.map((item) => (
+              <li key={item.id} style={{ marginBottom: 6 }}>
+                <Link to={`/employee/complaints/${item.id}`}>{item.title}</Link>
+                <li key={item.id} style={{ marginBottom: 8 }}>
+                  <Link to={`/employee/complaints/${item.id}`}>{item.title}</Link>
+                  <span   className="badge"
+                    style={{
+                      marginInlineStart: 8,
+                      background: STATUS_COLORS[item.status] ?? "#475569",
+                      color: "#fff",
+                    }}> {complaintStatusLabel(item.status, lang)}
+                  </span>
+                </li>
+              </li>
+            ))}
+          </ul>
+          {others.length > VISIBLE_LIMIT && (
             <button
               type="button"
               className="btn secondary"
-              aria-expanded={othersOpen}
-              onClick={() => setOthersOpen((open) => !open)}
-              style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+              style={{ marginTop: 10 }}
+              onClick={() => setShowAllOthers((value) => !value)}
             >
-              {othersOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-              {othersOpen ? tText("طي") : tText("عرض")}
+              {showAllOthers ? tText("عرض أقل") : `${tText("عرض الكل")} (${others.length})`}
             </button>
-          </div>
-
-          {othersOpen && (
-            <div style={{ marginTop: 12 }}>
-              <ul style={{ margin: 0, paddingInlineStart: 18 }}>
-                {visibleOthers.map((item) => (
-                  <li key={item.id} style={{ marginBottom: 6 }}>
-                    <Link to={`/employee/complaints/${item.id}`}>{item.title}</Link>
-                    <span className="muted"> — {complaintStatusLabel(item.status, lang)}</span>
-                  </li>
-                ))}
-              </ul>
-              {others.length > VISIBLE_LIMIT && (
-                <button
-                  type="button"
-                  className="btn secondary"
-                  style={{ marginTop: 10 }}
-                  onClick={() => setShowAllOthers((value) => !value)}
-                >
-                  {showAllOthers ? tText("عرض أقل") : `${tText("عرض الكل")} (${others.length})`}
-                </button>
-              )}
-            </div>
           )}
-        </section>
+        </div>
       )}
-    </>
+    </section>
   );
 }

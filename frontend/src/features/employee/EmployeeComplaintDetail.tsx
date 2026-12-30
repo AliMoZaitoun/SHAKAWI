@@ -1,7 +1,8 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Paperclip, X, Check, Copy, Trash2 } from "lucide-react";
+import { useConfirm } from "@/shared/ui/ConfirmDialog";
 import { api } from "../../shared/api/client";
 import { useResource, useSession } from "../../shared/api/hooks";
 import type {
@@ -15,7 +16,7 @@ import type {
 import { useI18n } from "../../shared/i18n/I18n";
 import { Modal } from "../../shared/ui/Modal";
 import { NotesPanel } from "./NotesPanel";
-import { CitizenPanel } from "./CitizenPanel";
+import { CitizenPanel, OtherCitizenComplaintsPanel } from "./CitizenPanel";
 import { EmployeeLoadError } from "./EmployeeLoadError";
 import { StaffGate } from "./StaffGate";
 import { STATUS_COLORS } from "./ComplaintFilters";
@@ -31,6 +32,12 @@ const PRIORITIES: [string, string][] = [
 ];
 const TICKS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 const HISTORY_VISIBLE_LIMIT = 5;
+const MAX_ATTACHMENT_MB = 10; // عدّلها لتطابق الحد المسموح في السيرفر (uploads.py)
+const MAX_ATTACHMENT_BYTES = MAX_ATTACHMENT_MB * 1024 * 1024;
+
+type StaffAttachment = NonNullable<Complaint["attachments"]>[number] & {
+  is_resolution?: boolean;
+};
 
 export function EmployeeComplaintDetail() {
   const { id } = useParams();
@@ -76,12 +83,24 @@ function ComplaintSwitcher({ id }: { id: string }) {
 function ComplaintDetail({ id, session }: { id: string; session?: SessionEmployee }) {
   const { lang, tText } = useI18n();
   const cache = useQueryClient();
+  const resolutionFileInputRef = useRef<HTMLInputElement>(null);
   const complaintQuery = useQuery({
     queryKey: ["employee-complaint", id],
     queryFn: () => api<Complaint>(`/complaints/${id}`),
     enabled: !!id,
     retry: false,
   });
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  async function copyTrackingCode(code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 1800);
+    } catch {
+      setMessage(tText("تعذر نسخ رمز الشكوى."));
+    }
+  }
   const history = useQuery({
     queryKey: ["complaint-history", id],
     queryFn: () => api<HistoryEvent[] | Page<HistoryEvent>>(`/complaints/${id}/history`),
@@ -95,6 +114,8 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
     resolution_report: string | null;
     reason: string;
   }>({ status: null, progress: null, priority: null, resolution_report: null, reason: "" });
+  const [resolutionFiles, setResolutionFiles] = useState<File[]>([]);
+  const [resolutionFileError, setResolutionFileError] = useState("");
   const [note, setNote] = useState("");
   const [audience, setAudience] = useState<"internal" | "private" | "public">("internal");
   const [transferId, setTransferId] = useState("");
@@ -191,12 +212,58 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
   const status = form.status ?? complaint.status;
   const progress = form.progress ?? complaint.progress;
   const priority = form.priority ?? complaint.priority;
-  // The resolution fields only matter once the complaint is resolved (100%).
   const showResolution = status === "RESOLVED" || progress === 100;
+  const showResolutionUpload = status === "RESOLVED" || status === "REJECTED";
 
   const visibleHistory = showAllHistory
     ? historyItems
     : historyItems.slice(0, HISTORY_VISIBLE_LIMIT);
+
+  const allAttachments = (complaint.attachments ?? []) as StaffAttachment[];
+  const complaintAttachments = allAttachments.filter((file) => !file.is_resolution);
+  const resolutionAttachments = allAttachments.filter((file) => Boolean(file.is_resolution));
+
+  function handlePickResolutionFiles(fileList: FileList | null) {
+    if (!fileList?.length) return;
+    setResolutionFileError("");
+    const accepted: File[] = [];
+    const rejectedNames: string[] = [];
+
+    Array.from(fileList).forEach((file) => {
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        rejectedNames.push(file.name);
+      } else {
+        accepted.push(file);
+      }
+    });
+
+    if (rejectedNames.length) {
+      setResolutionFileError(
+        `${tText("الملفات التالية تتجاوز الحجم المسموح")} (${MAX_ATTACHMENT_MB} MB): ${rejectedNames.join("، ")}`,
+      );
+    }
+
+    if (accepted.length) {
+      setResolutionFiles((prev) => {
+        const seen = new Set(prev.map((f) => `${f.name}-${f.size}-${f.lastModified}`));
+        return [
+          ...prev,
+          ...accepted.filter((f) => !seen.has(`${f.name}-${f.size}-${f.lastModified}`)),
+        ];
+      });
+    }
+  }
+
+  async function uploadResolutionFiles(complaintId: string) {
+    for (const file of resolutionFiles) {
+      const formData = new FormData();
+      formData.append("file", file);
+      await api(`/complaints/${complaintId}/attachments/?purpose=resolution`, {
+        method: "POST",
+        body: formData,
+      });
+    }
+  }
 
   function setStatus(next: string) {
     setForm((f) => ({ ...f, status: next, progress: next === "RESOLVED" ? 100 : f.progress }));
@@ -215,6 +282,24 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
     }));
   }
 
+  const { confirm } = useConfirm();
+
+async function deleteResolutionAttachment(attachmentId: number, fileName?: string) {
+  const ok = await confirm({
+    variant: "danger",
+    title: lang === "en" ? "Delete attachment" : "حذف مرفق الحل",
+    message:
+      lang === "en"
+        ? `Are you sure you want to remove "${fileName || "this file"}"?`
+        : `هل أنت متأكد من إزالة «${fileName || "هذا الملف"}» من مرفقات الحل؟`,
+    confirmText: lang === "en" ? "Delete" : "حذف",
+    cancelText: lang === "en" ? "Cancel" : "إلغاء",
+  });
+  if (!ok) return;
+  await mutate(() =>
+    api(`/complaints/${id}/attachments/${attachmentId}`, { method: "DELETE" }),
+  );
+}
   async function mutate(action: () => Promise<unknown>, done?: () => void) {
     setBusy(true);
     setMessage("");
@@ -248,18 +333,6 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
           audience="staff"
           canSaveDefaults={hasGlobalPermission(session, "branding.manage")}
         />
-        {/* <button
-          type="button"
-          className="btn secondary"
-          onClick={() =>
-            void downloadFile(`/complaints/${id}/download.pdf`, `complaint-${id}.pdf`).catch(
-              (error: unknown) =>
-                setMessage(error instanceof Error ? error.message : "تعذر تنزيل الملف"),
-            )
-          }
-        >
-          <Download size={15} /> تنزيل الشكوى PDF
-        </button> */}
         {hasPermission(session, "complaints.notes.create", complaint.directorate_id) && (
           <button type="button" className="btn secondary" onClick={() => setDialog("note")}>
             {tText("إضافة ملاحظة")}
@@ -294,7 +367,25 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
               >
                 {complaintStatusLabel(complaint.status, lang)}
               </span>
-              <span className="code">{complaint.tracking_code}</span>
+              <div className="row" style={{ gap: 6, alignItems: "center" }}>
+                <span className="code">{complaint.tracking_code}</span>
+                <button
+                  type="button"
+                  className="btn secondary"
+                  title={tText(copiedCode ? "تم النسخ" : "نسخ رمز الشكوى")}
+                  aria-label={tText("نسخ رمز الشكوى")}
+                  onClick={() => void copyTrackingCode(complaint.tracking_code)}
+                  style={{
+                    padding: "4px 7px",
+                    minHeight: "unset",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
+                >
+                  {copiedCode ? <Check size={14} /> : <Copy size={14} />}
+                </button>
+              </div>
             </div>
             <h1>{complaint.title}</h1>
             <p className="muted">{complaint.details}</p>
@@ -351,8 +442,8 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
               onSubmit={(event) => {
                 event.preventDefault();
                 void mutate(
-                  () =>
-                    api(`/complaints/${id}/status?new_status=${status}`, {
+                  async () => {
+                    await api(`/complaints/${id}/status?new_status=${status}`, {
                       method: "PATCH",
                       body: {
                         progress,
@@ -362,15 +453,22 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
                           : complaint.resolution_report,
                         reason: form.reason,
                       },
-                    }),
-                  () =>
+                    });
+                    if (showResolutionUpload && resolutionFiles.length > 0) {
+                      await uploadResolutionFiles(id);
+                    }
+                  },
+                  () => {
                     setForm({
                       status: null,
                       progress: null,
                       priority: null,
                       resolution_report: null,
                       reason: "",
-                    }),
+                    });
+                    setResolutionFiles([]);
+                    setResolutionFileError("");
+                  },
                 );
               }}
             >
@@ -440,22 +538,74 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
                   />
                 </label>
               )}
-               {/* <label className="field-label">
-                سبب التغيير (اختياري)
-                <input
-                  className="field"
-                  value={form.reason}
-                  onChange={(e) => setForm({ ...form, reason: e.target.value })}
-                />
-              </label> */}
-              <button
-                className="btn"
-                disabled={
-                  busy || !hasPermission(session, "complaints.update", complaint.directorate_id)
-                }
-              >
-                {tText("حفظ التحديث")}
-              </button>
+
+              <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <button
+                  className="btn"
+                  disabled={
+                    busy || !hasPermission(session, "complaints.update", complaint.directorate_id)
+                  }
+                >
+                  {tText("حفظ التحديث")}
+                </button>
+
+                {showResolutionUpload && (
+                  <>
+                    <input
+                      ref={resolutionFileInputRef}
+                      type="file"
+                      multiple
+                      hidden
+                      onChange={(e) => {
+                        handlePickResolutionFiles(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      disabled={
+                        busy ||
+                        !hasPermission(session, "complaints.update", complaint.directorate_id)
+                      }
+                      onClick={() => resolutionFileInputRef.current?.click()}
+                    >
+                      <Paperclip size={15} />
+                      {tText("إرفاق تقرير")}
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {resolutionFileError && (
+                <div className="status error" role="alert" style={{ marginTop: 8 }}>
+                  {resolutionFileError}
+                </div>
+              )}
+
+              {showResolutionUpload && resolutionFiles.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                  {resolutionFiles.map((file, idx) => (
+                    <span
+                      className="badge"
+                      key={`${file.name}-${file.size}-${idx}`}
+                      style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                    >
+                      {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)
+                      <button
+                        type="button"
+                        aria-label={tText("إزالة")}
+                        style={{ background: "none", border: 0, cursor: "pointer", padding: 0 }}
+                        onClick={() =>
+                          setResolutionFiles((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                      >
+                        <X size={13} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </form>
           </section>
 
@@ -496,11 +646,21 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
                 ) : (
                   <>
                     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                      {visibleHistory.map((event) => (
-                        <div className="status info" key={event.id} style={{ margin: 0 }}>
-                          {event.event} — {new Date(event.created_at).toLocaleString(lang)}
-                        </div>
-                      ))}
+                      {visibleHistory.map((event) => {
+                        const ev = event as HistoryEvent & {
+                          actor_name?: string | null;
+                          actor_username?: string | null;
+                          username?: string | null;
+                        };
+                        const actor = ev.actor_username || ev.username || ev.actor_name;
+                        return (
+                          <div className="status info" key={event.id} style={{ margin: 0 }}>
+                            {event.event}
+                            {actor ? ` — ${tText("بواسطة")} ${actor}` : ""} —{" "}
+                            {new Date(event.created_at).toLocaleString(lang)}
+                          </div>
+                        );
+                      })}
                     </div>
                     {historyItems.length > HISTORY_VISIBLE_LIMIT && (
                       <button
@@ -526,28 +686,82 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
             key={complaint.id}
             complaint={complaint}
             canVerify={hasPermission(session, "complaints.update", complaint.directorate_id)}
+            hideOthers
           />
 
           <section className="panel">
             <h2>{tText("مرفقات الشكوى")}</h2>
-            {complaint.attachments?.map((file) =>
-              file.is_available === false || !file.file_url ? (
-                <span className="badge" key={file.id}>
-                  {tText("المرفق غير متاح")}
-                </span>
-              ) : (
-                <a
-                  className="badge"
-                  key={file.id}
-                  href={file.file_url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {file.name || tText("ملف مرفق")}
-                </a>
-              ),
+            {complaintAttachments.length ? (
+              complaintAttachments.map((file) =>
+                file.is_available === false || !file.file_url ? (
+                  <span className="badge" key={file.id}>
+                    {tText("المرفق غير متاح")}
+                  </span>
+                ) : (
+                  <a
+                    className="badge"
+                    key={file.id}
+                    href={file.file_url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {file.name || tText("ملف مرفق")}
+                  </a>
+                ),
+              )
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>
+                {tText("لا توجد مرفقات للشكوى.")}
+              </p>
             )}
           </section>
+
+          <section className="panel">
+            <h2>{tText("مرفقات الحل")}</h2>
+            {resolutionAttachments.length ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {resolutionAttachments.map((file) => (
+                  <div
+                    key={file.id}
+                    className="row"
+                    style={{ justifyContent: "space-between", alignItems: "center", gap: 8 }}
+                  >
+                    {file.is_available === false || !file.file_url ? (
+                      <span className="badge">{tText("المرفق غير متاح")}</span>
+                    ) : (
+                      <a className="badge" href={file.file_url} target="_blank" rel="noreferrer">
+                        {file.name || tText("ملف مرفق")}
+                      </a>
+                    )}
+                    {hasPermission(session, "complaints.update", complaint.directorate_id) && (
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        title={tText("إزالة")}
+                        aria-label={`${tText("إزالة")} ${file.name || ""}`}
+                        disabled={busy}
+                        onClick={() => void deleteResolutionAttachment(file.id, file.name)}
+                        style={{
+                          padding: "4px 7px",
+                          minHeight: "unset",
+                          color: "var(--danger, #b42318)",
+                          display: "inline-flex",
+                          alignItems: "center",
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>
+                {tText("لا توجد مرفقات حل بعد.")}
+              </p>
+            )}
+          </section>
+          <OtherCitizenComplaintsPanel complaint={complaint} />
         </div>
       </div>
 
@@ -598,94 +812,6 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
           </form>
         </Modal>
       )}
-      
-       {/* {dialog === "transfer" && (
-        <Modal title="نقل الشكوى" onClose={() => setDialog(null)}>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void mutate(
-                () =>
-                  api(`/complaints/${id}/transfer`, {
-                    method: "POST",
-                    body: {
-                      directorate_id: Number(transferId),
-                      complaint_type_id: Number(transferTypeId),
-                      reason: transferReason,
-                    },
-                  }),
-                () => {
-                  setTransferReason("");
-                  setTransferTypeId("");
-                  setDialog(null);
-                },
-              );
-            }}
-          >
-            <label className="field-label">
-              الهيئة الجديدة
-              <select
-                className="field"
-                required
-                value={transferId}
-                onChange={(e) => {
-                  setTransferId(e.target.value);
-                  setTransferTypeId("");
-                }}
-              >
-                <option value="">اختر الهيئة</option>
-                {directorates.data?.map((directorate) => (
-                  <option key={directorate.id} value={directorate.id}>
-                    {directorate.hierarchy_path ?? directorate.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field-label">
-              نوع الشكوى لدى الهيئة الجديدة
-              <select
-                className="field"
-                required
-                value={transferTypeId}
-                disabled={!transferId || transferTypes.isLoading || !!transferTypes.error}
-                onChange={(event) => setTransferTypeId(event.target.value)}
-              >
-                <option value="">اختر نوع الشكوى</option>
-                {transferTypes.data?.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field-label">
-              سبب النقل
-              <textarea
-                required
-                minLength={5}
-                className="field"
-                value={transferReason}
-                onChange={(e) => setTransferReason(e.target.value)}
-              />
-            </label>
-            <div className="row">
-              <button
-                className="btn"
-                disabled={
-                  busy ||
-                  !transferTypeId ||
-                  !hasPermission(session, "complaints.transfer", Number(transferId) || undefined)
-                }
-              >
-                نقل
-              </button>
-              <button type="button" className="btn secondary" onClick={() => setDialog(null)}>
-                إلغاء
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )} */}
     </>
   );
 }

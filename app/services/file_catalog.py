@@ -61,7 +61,7 @@ def sync_file(conn, row, user_id=None):
     if isinstance(row, Attachment):
         file_id = catalog_file(conn, row.file_path, row.file_type,
                                getattr(row, "_original_name", None), user_id=user_id)
-        if row.attachable_type in ("complaint", "complaints"):
+        if row.attachable_type in ("complaint", "complaints", "complaint_resolution"):
             add_link(conn, ComplaintFile.__table__,
                      dict(file_id=file_id, complaint_id=row.attachable_id, legacy_attachment_id=row.id),
                      dict(legacy_attachment_id=row.id))
