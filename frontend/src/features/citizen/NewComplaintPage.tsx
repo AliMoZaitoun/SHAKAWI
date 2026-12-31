@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Check, Clipboard, Loader2, Upload } from "lucide-react";
 import { api, upload } from "../../shared/api/client";
 import { useDirectorates, useResource } from "../../shared/api/hooks";
+import { prepareUploadFile } from "../../shared/files/compressFile";
 import type {
   Citizen,
   Complaint,
@@ -174,7 +175,7 @@ export function NewComplaintPage() {
     clearFieldError(name);
   };
 
-  function addFiles(selectedList: FileList | null) {
+  async function addFiles(selectedList: FileList | null) {
     if (!selectedList || selectedList.length === 0) return;
     setAttachmentError("");
 
@@ -182,8 +183,13 @@ export function NewComplaintPage() {
     const valid: File[] = [];
     const rejected: string[] = [];
 
-    for (const file of incoming) {
-      const limit = getFileLimitBytes(file, uploadLimits);
+    for (const rawFile of incoming) {
+      const limit = getFileLimitBytes(rawFile, uploadLimits);
+      const file = await prepareUploadFile(rawFile, {
+        maxDimension: 1400,
+        quality: 0.8,
+        targetMaxBytes: limit ?? undefined,
+      });
       if (limit !== null && file.size > limit) {
         rejected.push(
           `${file.name} (${formatSize(file.size)} / ${lang === "en" ? "max" : "المسموح"} ${formatSize(limit)})`,
@@ -803,18 +809,23 @@ export function NewComplaintPage() {
                   accept="image/*"
                   className="field"
                   aria-invalid={!!fieldErrors.id_photo}
-                  onChange={(event) => {
+                  onChange={async (event) => {
                     const selected = event.target.files?.[0];
                     if (!selected) return;
                     const imageLimit = uploadLimits?.image ?? null;
-                    if (imageLimit !== null && selected.size > imageLimit) {
+                    const prepared = await prepareUploadFile(selected, {
+                      maxDimension: 1600,
+                      quality: 0.85,
+                      targetMaxBytes: imageLimit ?? undefined,
+                    });
+                    if (imageLimit !== null && prepared.size > imageLimit) {
                       setIdPhoto(null);
                       setIdPhotoUploaded(false);
                       event.target.value = "";
                       const msg =
                         lang === "en"
-                          ? `ID image (${formatSize(selected.size)}) exceeds the allowed limit (${formatSize(imageLimit)}).`
-                          : `حجم صورة الهوية (${formatSize(selected.size)}) يتجاوز الحد المسموح (${formatSize(imageLimit)}).`;
+                          ? `ID image (${formatSize(prepared.size)}) exceeds the allowed limit (${formatSize(imageLimit)}).`
+                          : `حجم صورة الهوية (${formatSize(prepared.size)}) يتجاوز الحد المسموح (${formatSize(imageLimit)}).`;
                       setFieldErrors((prev) => ({ ...prev, id_photo: msg }));
                       showErrorDialog(
                         msg,
@@ -822,7 +833,7 @@ export function NewComplaintPage() {
                       );
                       return;
                     }
-                    setIdPhoto(selected);
+                    setIdPhoto(prepared);
                     setIdPhotoUploaded(false);
                     clearFieldError("id_photo");
                   }}
@@ -1031,7 +1042,7 @@ export function NewComplaintPage() {
                   multiple
                   className="field"
                   onChange={(event) => {
-                    addFiles(event.target.files);
+                    void addFiles(event.target.files);
                     event.target.value = "";
                   }}
                 />
