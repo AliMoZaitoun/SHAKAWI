@@ -149,6 +149,26 @@ export function NewComplaintPage() {
     });
   };
 
+  function showErrorDialog(
+    message: string,
+    title?: string,
+    variant: "warning" | "danger" = "warning",
+  ) {
+    void alert({
+      variant,
+      title:
+        title ??
+        (lang === "en"
+          ? variant === "danger"
+            ? "Request failed"
+            : "Please check your input"
+          : variant === "danger"
+            ? "تعذر إكمال الطلب"
+            : "يرجى مراجعة البيانات"),
+      message,
+    });
+  }
+
   const set = (name: keyof typeof form, value: string | boolean) => {
     setForm((previous) => ({ ...previous, [name]: value }));
     clearFieldError(name);
@@ -174,11 +194,12 @@ export function NewComplaintPage() {
     }
 
     if (rejected.length > 0) {
-      setAttachmentError(
+      const msg =
         lang === "en"
           ? `These files exceed the allowed size for this authority: ${rejected.join(", ")}`
-          : `الملفات التالية تتجاوز الحجم المسموح لهذه الهيئة: ${rejected.join("، ")}`,
-      );
+          : `الملفات التالية تتجاوز الحجم المسموح لهذه الهيئة: ${rejected.join("، ")}`;
+      setAttachmentError(msg);
+      showErrorDialog(msg, lang === "en" ? "File too large" : "حجم الملف أكبر من المسموح");
     }
 
     if (valid.length > 0) {
@@ -356,15 +377,19 @@ export function NewComplaintPage() {
     const step1Errors = validateStep1();
     if (Object.keys(step1Errors).length > 0) {
       setFieldErrors(step1Errors);
-      setError(tText("يرجى تصحيح بيانات المواطن قبل الإرسال."));
+      const summary = tText("يرجى تصحيح بيانات المواطن قبل الإرسال.");
+      setError(summary);
       setStep(1);
+      showErrorDialog(Object.values(step1Errors).join("\n"), summary);
       return;
     }
 
     const step2Errors = validateStep2();
     if (Object.keys(step2Errors).length > 0) {
       setFieldErrors(step2Errors);
-      setError(tText("يرجى تصحيح الحقول المحددة قبل الإرسال."));
+      const summary = tText("يرجى تصحيح الحقول المحددة قبل الإرسال.");
+      setError(summary);
+      showErrorDialog(Object.values(step2Errors).join("\n"), summary);
       return;
     }
 
@@ -374,12 +399,14 @@ export function NewComplaintPage() {
     });
     if (oversized) {
       const limit = getFileLimitBytes(oversized, uploadLimits)!;
-      setAttachmentError(
+      const msg =
         lang === "en"
           ? `The file "${oversized.name}" (${formatSize(oversized.size)}) exceeds the allowed limit (${formatSize(limit)}).`
-          : `حجم الملف «${oversized.name}» (${formatSize(oversized.size)}) يتجاوز الحد المسموح (${formatSize(limit)}).`,
-      );
-      setError(tText("يرجى إزالة الملفات التي تتجاوز الحجم المسموح قبل الإرسال."));
+          : `حجم الملف «${oversized.name}» (${formatSize(oversized.size)}) يتجاوز الحد المسموح (${formatSize(limit)}).`;
+      setAttachmentError(msg);
+      const summary = tText("يرجى إزالة الملفات التي تتجاوز الحجم المسموح قبل الإرسال.");
+      setError(summary);
+      showErrorDialog(msg, summary);
       return;
     }
 
@@ -462,7 +489,15 @@ export function NewComplaintPage() {
         }
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : tText("تعذر إكمال الطلب."));
+      const msg = cause instanceof Error ? cause.message : tText("تعذر إكمال الطلب.");
+      setError(msg);
+      setBusy(false);
+      setBusyStage("");
+      await alert({
+        variant: "danger",
+        title: lang === "en" ? "Something went wrong" : "حدث خطأ",
+        message: msg,
+      });
     } finally {
       setBusy(false);
       setBusyStage("");
@@ -648,7 +683,9 @@ export function NewComplaintPage() {
               const validationErrors = validateStep1();
               if (Object.keys(validationErrors).length > 0) {
                 setFieldErrors(validationErrors);
-                setError(tText("يرجى تصحيح الحقول المحددة قبل المتابعة."));
+                const summary = tText("يرجى تصحيح الحقول المحددة قبل المتابعة.");
+                setError(summary);
+                showErrorDialog(Object.values(validationErrors).join("\n"), summary);
                 return;
               }
               saveCitizenToSession({
@@ -774,13 +811,15 @@ export function NewComplaintPage() {
                       setIdPhoto(null);
                       setIdPhotoUploaded(false);
                       event.target.value = "";
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        id_photo:
-                          lang === "en"
-                            ? `ID image (${formatSize(selected.size)}) exceeds the allowed limit (${formatSize(imageLimit)}).`
-                            : `حجم صورة الهوية (${formatSize(selected.size)}) يتجاوز الحد المسموح (${formatSize(imageLimit)}).`,
-                      }));
+                      const msg =
+                        lang === "en"
+                          ? `ID image (${formatSize(selected.size)}) exceeds the allowed limit (${formatSize(imageLimit)}).`
+                          : `حجم صورة الهوية (${formatSize(selected.size)}) يتجاوز الحد المسموح (${formatSize(imageLimit)}).`;
+                      setFieldErrors((prev) => ({ ...prev, id_photo: msg }));
+                      showErrorDialog(
+                        msg,
+                        lang === "en" ? "ID image too large" : "حجم صورة الهوية كبير",
+                      );
                       return;
                     }
                     setIdPhoto(selected);
