@@ -18,6 +18,7 @@ import { FormField as Field } from "../../shared/ui/FormField";
 import { UiText } from "../../shared/i18n/UiText";
 import { CitizenLoadError } from "./shared";
 import { useConfirm } from "@/shared/ui/ConfirmDialog";
+import { FileText, Film, Image as ImageIcon, Mic } from "lucide-react";
 
 const CITIZEN_SESSION_KEY = "shakwa_citizen_profile";
 
@@ -840,11 +841,31 @@ export function NewComplaintPage() {
                   ref={idPhotoInputRef}
                 />
                 {uploadLimits?.image && (
-                  <small className="muted" style={{ display: "block", marginTop: 4 }}>
-                    {lang === "en"
-                      ? `Maximum ID image size: ${formatSize(uploadLimits.image)}`
-                      : `الحد الأقصى لحجم صورة الهوية: ${formatSize(uploadLimits.image)}`}
-                  </small>
+                  <div
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      marginTop: 8,
+                      padding: "5px 12px",
+                      borderRadius: 999,
+                      background: "#f1f5f9",
+                      border: "1px solid #dce4ec",
+                      color: "#1f4e5f",
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                    }}
+                  >
+                    <ImageIcon size={14} aria-hidden="true" />
+                    <span>
+                      {lang === "en"
+                        ? `Max size: ${formatSize(uploadLimits.image)}`
+                        : `الحد الأقصى: ${formatSize(uploadLimits.image)}`}
+                    </span>
+                    <span style={{ color: "#64748b", fontWeight: 400 }}>
+                      {lang === "en" ? "· Auto-compressed" : "· ضغط تلقائي"}
+                    </span>
+                  </div>
                 )}
                 {fieldErrors.id_photo && (
                   <p
@@ -858,7 +879,8 @@ export function NewComplaintPage() {
                 {idPhoto && (
                   <div className="row" style={{ marginTop: 8 }}>
                     <span className="muted" dir="auto">
-                      {tText("الصورة المحددة")}: {idPhoto.name}
+                      {tText("الصورة المحددة")}: {idPhoto.name}{" "}
+                      <small dir="ltr">({formatSize(idPhoto.size)})</small>
                     </span>
                     <button
                       type="button"
@@ -1047,11 +1069,79 @@ export function NewComplaintPage() {
                   }}
                 />
                 {uploadLimits && (
-                  <small className="muted" style={{ display: "block", marginTop: 4 }}>
-                    {lang === "en"
-                      ? `Limits — Image: ${formatSize(uploadLimits.image ?? 0)}, Document: ${formatSize(uploadLimits.document ?? 0)}, Video: ${formatSize(uploadLimits.video ?? 0)}, Audio: ${formatSize(uploadLimits.audio ?? 0)}`
-                      : `الحد الأقصى — صورة: ${formatSize(uploadLimits.image ?? 0)}، مستند: ${formatSize(uploadLimits.document ?? 0)}، فيديو: ${formatSize(uploadLimits.video ?? 0)}، صوت: ${formatSize(uploadLimits.audio ?? 0)}`}
-                  </small>
+                  <div
+                    aria-label={
+                      lang === "en" ? "Allowed file sizes" : "الحدود المسموحة لحجم الملفات"
+                    }
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      marginTop: 10,
+                    }}
+                  >
+                    {[
+                      {
+                        key: "image",
+                        label: lang === "en" ? "Image" : "صورة",
+                        size: uploadLimits.image,
+                        icon: <ImageIcon size={14} aria-hidden="true" />,
+                      },
+                      {
+                        key: "document",
+                        label: lang === "en" ? "Document" : "مستند",
+                        size: uploadLimits.document,
+                        icon: <FileText size={14} aria-hidden="true" />,
+                      },
+                      {
+                        key: "video",
+                        label: lang === "en" ? "Video" : "فيديو",
+                        size: uploadLimits.video,
+                        icon: <Film size={14} aria-hidden="true" />,
+                      },
+                      {
+                        key: "audio",
+                        label: lang === "en" ? "Audio" : "صوت",
+                        size: uploadLimits.audio,
+                        icon: <Mic size={14} aria-hidden="true" />,
+                      },
+                    ]
+                      .filter((item) => typeof item.size === "number" && item.size > 0)
+                      .map((item) => (
+                        <div
+                          key={item.key}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            padding: "6px 11px",
+                            borderRadius: 10,
+                            background: "#f8fafc",
+                            border: "1px solid #e2e8f0",
+                            fontSize: 12.5,
+                            color: "#334155",
+                          }}
+                        >
+                          <span style={{ color: "#1f4e5f", display: "inline-flex" }}>
+                            {item.icon}
+                          </span>
+                          <span style={{ fontWeight: 600 }}>{item.label}</span>
+                          <span
+                            dir="ltr"
+                            style={{
+                              padding: "1px 6px",
+                              borderRadius: 999,
+                              background: "#ebf3f5",
+                              color: "#1f4e5f",
+                              fontWeight: 700,
+                              fontSize: 11.5,
+                            }}
+                          >
+                            {formatSize(item.size!)}
+                          </span>
+                        </div>
+                      ))}
+                  </div>
                 )}
                 {attachmentError && (
                   <p
@@ -1071,7 +1161,12 @@ export function NewComplaintPage() {
                   <ul className="file-selection-list" aria-label={tText("مرفقات الشكوى المحددة")}>
                     {files.map((file, index) => (
                       <li key={`${file.name}-${file.lastModified}-${index}`}>
-                        <span dir="auto">{file.name}</span>
+                        <span dir="auto">
+                          {file.name}{" "}
+                          <small className="muted" dir="ltr">
+                            ({formatSize(file.size)})
+                          </small>
+                        </span>
                         <button
                           type="button"
                           className="btn secondary"
