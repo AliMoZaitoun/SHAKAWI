@@ -140,14 +140,23 @@ export function EmployeeShell() {
       return;
     }
     const update = () => {
-      setDockPill({ x: active.offsetLeft, w: active.offsetWidth, ready: true });
+      const dockRect = dock.getBoundingClientRect();
+      const activeRect = active.getBoundingClientRect();
+      setDockPill({
+        x: activeRect.left - dockRect.left,
+        w: activeRect.width,
+        ready: activeRect.width > 0,
+      });
     };
-    update();
+    const frame = requestAnimationFrame(update);
     const observer = new ResizeObserver(update);
     observer.observe(dock);
     observer.observe(active);
-    return () => observer.disconnect();
-  }, [activeDockKey, dockItems.length]);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [activeDockKey, location.pathname, dockItems.length]);
 
   async function logout() {
     await api("/auth/logout", { method: "POST" });

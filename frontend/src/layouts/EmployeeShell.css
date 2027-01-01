@@ -186,3 +186,93 @@
 .rail-logout:hover {
   background: color-mix(in srgb, #a13d32 10%, transparent);
 }
+
+.mobile-sheet-backdrop {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .rail-workspace {
+    grid-template-columns: 1fr;
+  }
+  .rail-sidebar {
+    display: none;
+  }
+  .employee-page-content {
+    padding-bottom: 92px;
+  }
+  .mobile-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: flex-end;
+    background: rgba(20, 26, 18, 0.42);
+    backdrop-filter: blur(4px);
+    animation: fadeInBackdrop 0.18s ease;
+  }
+  .mobile-sheet {
+    width: 100%;
+    max-height: 78dvh;
+    overflow-y: auto;
+    border-radius: 24px 24px 0 0;
+    background: var(--brand-card);
+    padding: 16px 18px calc(22px + env(safe-area-inset-bottom));
+    display: grid;
+    gap: 10px;
+    box-shadow: 0 -10px 36px rgba(20, 26, 18, 0.18);
+    animation: slideUpSheet 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .mobile-sheet-handle {
+    width: 40px;
+    height: 4px;
+    border-radius: 99px;
+    background: #d5dacd;
+    margin: 0 auto 4px;
+  }
+  .mobile-sheet-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    color: var(--brand-dark);
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .mobile-sheet-link.active {
+    background: var(--rail-active-bg);
+    border-inline-start: 3px solid var(--brand-accent);
+  }
+}
+
+@keyframes fadeInBackdrop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes slideUpSheet {
+  from {
+    transform: translateY(28px);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .employee-portal .rail-workspace {
+    grid-template-columns: 1fr !important;
+  }
+  .employee-portal .rail-sidebar {
+    display: none !important;
+  }
+  .employee-portal .employee-page-content {
+    padding-bottom: 92px;
+  }
+}

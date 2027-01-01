@@ -792,6 +792,7 @@ tbody tr:hover {
     top: 6px;
     bottom: 6px;
     left: 0;
+    right: auto;
     border-radius: 14px;
     background: var(--rail-active-bg);
     border: 1px solid color-mix(in srgb, var(--brand-accent) 28%, transparent);
