@@ -116,6 +116,12 @@ def complaint_detail_sections(complaint, lang):
 
     details = str(complaint.get("details") or "").strip() or t(lang, "card_no_details")
     sections.append((t(lang, "comp_details_label"), details, False))
+    if complaint.get("address"):
+        sections.append((t(lang, "comp_location_label"), str(complaint["address"]), False))
+    elif complaint.get("latitude") is not None and complaint.get("longitude") is not None:
+        lat, lng = complaint["latitude"], complaint["longitude"]
+        map_link = f'<a href="https://maps.google.com/?q={lat},{lng}">{escape(t(lang, "view_on_map"))}</a>'
+        sections.append((t(lang, "comp_location_label"), map_link, True))
 
     answered = [r for r in requests if r.get("status") != "pending"]
     if answered:
@@ -178,10 +184,10 @@ async def send_complaint_detail(
     keyboard = evidence_reply_keyboard(complaint, lang, allow_evidence_reply)
     first, *rest = pack_messages(summary, sections, lang)
     if edit:
-        await message.edit_text(first, reply_markup=keyboard, parse_mode="HTML")
+        await message.edit_text(first, reply_markup=keyboard, parse_mode="HTML", disable_web_page_preview=True)
     else:
-        await message.answer(first, reply_markup=keyboard, parse_mode="HTML")
+        await message.answer(first, reply_markup=keyboard, parse_mode="HTML", disable_web_page_preview=True)
     for text in rest:
-        await message.answer(text, parse_mode="HTML")
+        await message.answer(text, parse_mode="HTML", disable_web_page_preview=True)
     if session is not None:
         await send_complaint_evidence_files(message, session, complaint, lang)

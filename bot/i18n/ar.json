@@ -17,7 +17,7 @@
   "share_own_contact": "يرجى مشاركة رقم هاتفك عبر زر مشاركة جهة الاتصال، وليس رقم شخص آخر.",
   "text_required": "يرجى إرسال نص.",
   "privacy_private_notice": "خصوصية الشكوى: خاصة. لن تُنشر في دليل الشكاوى العامة.",
-  "manual_address_tag": "📍 [موقع مدخل يدوياً]: {address}",
+  "manual_address_tag": "📍 الموقع: {address}",
   "attachment_failed": "⚠️ تعذر رفع المرفق.",
   "server_error": "❌ خطأ في الخادم.",
   "choose_language": "🌐 <b>Choose Language / اختر اللغة:</b>",

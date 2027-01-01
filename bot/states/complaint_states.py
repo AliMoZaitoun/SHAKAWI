@@ -13,3 +13,4 @@ class ComplaintForm(StatesGroup):
     waiting_for_id_image = State()
     waiting_for_attachment = State()
     waiting_for_track_code = State()
+    waiting_for_privacy = State()

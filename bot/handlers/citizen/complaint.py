@@ -1,10 +1,11 @@
 """Filing a complaint: directorate, type, location, title and details."""
 import logging
 from html import escape
+from bot.i18n import all_variants, t
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, Message, ReplyKeyboardMarkup, ReplyKeyboardRemove
 
 from bot.i18n import t
 from bot.keyboards.inline import (
@@ -121,6 +122,16 @@ def _type_intro(complaint_type, lang):
     return f"<b>{escape(str(complaint_type.get('name', '')))}</b>\n" + "\n".join(lines)
 
 
+def _location_keyboard(lang: str) -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text=t(lang, "btn_send_location"), request_location=True)],
+            [KeyboardButton(text=t(lang, "btn_manual_address"))],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=True,
+    )
+
 @router.callback_query(F.data.startswith("ct_"), ComplaintForm.category)
 async def process_category(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
@@ -144,8 +155,9 @@ async def process_category(callback: CallbackQuery, state: FSMContext):
         sla_duration_minutes=selected.get("sla_duration_minutes"),
     )
     await callback.message.answer(
-        _type_intro(selected, lang) + "\n\n" + t(lang, "ask_manual_address"),
-        reply_markup=ReplyKeyboardRemove(), parse_mode="HTML",
+        _type_intro(selected, lang) + "\n\n" + t(lang, "ask_location"),
+        reply_markup=_location_keyboard(lang),
+        parse_mode="HTML",
     )
     await state.set_state(ComplaintForm.waiting_for_location)
     await callback.answer()
@@ -157,23 +169,33 @@ async def _ask_title(message, state):
     await state.set_state(ComplaintForm.title)
 
 
-# @router.message(ComplaintForm.waiting_for_location, F.location)
-# async def process_location_geo(message: Message, state: FSMContext):
-#     await state.update_data(latitude=message.location.latitude, longitude=message.location.longitude)
-#     await _ask_title(message, state)
+@router.message(ComplaintForm.waiting_for_location, F.location)
+async def process_location_geo(message: Message, state: FSMContext):
+    await state.update_data(
+        latitude=message.location.latitude,
+        longitude=message.location.longitude,
+        manual_address=None,
+    )
+    await _ask_title(message, state)
 
 
-# @router.message(ComplaintForm.waiting_for_location, F.text.in_(all_variants("btn_manual_address")))
-# async def process_location_manual_prompt(message: Message, state: FSMContext):
-#     lang = await get_lang(state)
-#     await message.answer(t(lang, "ask_manual_address"), reply_markup=ReplyKeyboardRemove(), parse_mode="HTML")
-
+@router.message(ComplaintForm.waiting_for_location, F.text.in_(all_variants("btn_manual_address")))
+async def process_location_manual_prompt(message: Message, state: FSMContext):
+    lang = await get_lang(state)
+    await message.answer(
+        t(lang, "ask_manual_address"),
+        reply_markup=ReplyKeyboardRemove(),
+        parse_mode="HTML",
+    )
 
 @router.message(ComplaintForm.waiting_for_location, F.text, ~F.text.startswith("/"))
 async def process_location_manual_input(message: Message, state: FSMContext):
-    await state.update_data(manual_address=message.text)
+    await state.update_data(
+        manual_address=message.text.strip(),
+        latitude=None,
+        longitude=None,
+    )
     await _ask_title(message, state)
-
 
 @router.message(ComplaintForm.title)
 async def process_title(message: Message, state: FSMContext):
@@ -196,36 +218,59 @@ async def process_details(message: Message, state: FSMContext):
         await message.answer(t(lang, "text_required"))
         return
 
-    details = message.text
-    if data.get("manual_address"):
-        # Stored in the record and read by staff, so it stays in one language.
-        details += "\n" + t("ar", "manual_address_tag", address=data["manual_address"])
+    await state.update_data(details=message.text.strip())
+
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text=t(lang, "btn_privacy_public"), callback_data="pub_yes"),
+            InlineKeyboardButton(text=t(lang, "btn_privacy_private"), callback_data="pub_no"),
+        ]
+    ])
+    await message.answer(t(lang, "ask_privacy"), reply_markup=keyboard, parse_mode="HTML")
+    await state.set_state(ComplaintForm.waiting_for_privacy)
+
+
+@router.callback_query(F.data.in_({"pub_yes", "pub_no"}), ComplaintForm.waiting_for_privacy)
+async def process_privacy(callback: CallbackQuery, state: FSMContext):
+    if not await current_citizen(callback, state):
+        await callback.answer()
+        return
+    data = await state.get_data()
+    lang = data.get("lang", "ar")
+    is_public = callback.data == "pub_yes"
 
     try:
-        response = await api.create_complaint(message, lang, {
+        response = await api.create_complaint(callback, lang, {
             "citizen_id": data["citizen_id"],
             "directorate_id": data["directorate_id"],
             "title": data["title"],
-            "details": details,
-            "is_public": False,
+            "details": data["details"],
+            "is_public": is_public,
             "complaint_type_id": data["complaint_type_id"],
             "priority": "MEDIUM",
+            "address": data.get("manual_address"),
             "latitude": data.get("latitude"),
             "longitude": data.get("longitude"),
         })
         if not response.ok:
-            await message.answer(t(lang, "server_error"))
+            await callback.message.edit_text(t(lang, "server_error"))
             await state.clear()
+            await callback.answer()
             return
         code = response.data.get("tracking_code")
-        await message.answer(t(lang, "privacy_private_notice"))
         await state.update_data(complaint_id=response.data.get("id"), tracking_code=code)
-        await message.answer(
-            t(lang, "complaint_created", code=code) + "\n\n" + t(lang, "ask_attachment"),
-            reply_markup=keyboards.single(lang, "btn_skip_attachment"), parse_mode="HTML",
+        await callback.message.edit_text(
+            t(lang, "complaint_created", code=escape(str(code))),
+            parse_mode="HTML",
+        )
+        await callback.message.answer(
+            t(lang, "ask_attachment"),
+            reply_markup=keyboards.single(lang, "btn_skip_attachment"),
+            parse_mode="HTML",
         )
         await state.set_state(ComplaintForm.waiting_for_attachment)
     except Exception:
         logger.exception("Creating a complaint failed")
-        await message.answer(t(lang, "service_unavailable"))
+        await callback.message.edit_text(t(lang, "service_unavailable"))
         await state.clear()
+    await callback.answer()

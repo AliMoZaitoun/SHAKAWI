@@ -72,7 +72,8 @@ class Complaint(Base):
 
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
-    
+    address = Column(String(300), nullable=True)
+
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     resolved_at = Column(DateTime(timezone=True), nullable=True)

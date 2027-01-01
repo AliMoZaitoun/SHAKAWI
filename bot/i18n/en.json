@@ -17,7 +17,7 @@
   "share_own_contact": "Please use the share-contact button to share your own phone number.",
   "text_required": "Please send text.",
   "privacy_private_notice": "Privacy: private. This complaint will not appear in the public directory.",
-  "manual_address_tag": "📍 [Manually entered location]: {address}",
+  "manual_address_tag": "📍 Address: {address}",
   "attachment_failed": "⚠️ Attachment upload failed.",
   "server_error": "❌ Server error.",
   "choose_language": "🌐 <b>Choose Language / اختر اللغة:</b>",

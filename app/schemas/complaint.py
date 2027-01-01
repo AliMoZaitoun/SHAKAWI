@@ -15,6 +15,7 @@ class ComplaintCreate(BaseModel):
     is_public: bool = False
     latitude: Optional[float] = Field(None, ge=-90, le=90)
     longitude: Optional[float] = Field(None, ge=-180, le=180)
+    address: Optional[str] = Field(default=None, max_length=300)
 
     @model_validator(mode="after")
     def validate_category_source(self):

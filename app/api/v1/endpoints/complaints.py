@@ -24,6 +24,7 @@ from app.services.complaint_service import ComplaintService
 from app.services.notifications import MESSAGES, notify, notify_note
 from app.services.uploads import UPLOAD_DIR, save_upload
 from app.services.access import has_permission, scope_query
+from app.models.access import Directorate
 from app.services.access_admin import directorate_or_422
 from app.models.foundations import StoredFile, ComplaintFile, CitizenFile
 from app.services.file_catalog import protected_path
@@ -61,6 +62,9 @@ def complaint_data(db, complaint, staff=False, employee=None):
         "id": complaint.id, "tracking_code": complaint.tracking_code,
         "directorate_id": complaint.directorate_id, "title": complaint.title,
         "details": complaint.details, "category": complaint_category_label(complaint),
+        "address": complaint.address,
+        "latitude": complaint.latitude,
+        "longitude": complaint.longitude,
         "complaint_type": complaint_snapshot_data(complaint),
         "is_public": complaint.is_public,
         "is_archived": bool(complaint.is_archived),
@@ -187,7 +191,8 @@ async def review_public_text(complaint_id: int, data: ReviewInput,
     # sees the durable notice through secret tracking and their complaint list.
     db.commit()
     result = await notify(complaint.citizen, complaint.tracking_code,
-                          ACTION_LABELS[data.action] + "\nالسبب: " + data.reason)
+                          ACTION_LABELS[data.action] + "\nالسبب: " + data.reason,
+                          kind="status")
     review.notification_status = result["status"]
     db.commit()
     return {"message": "تم حفظ قرار المراجعة", "notification": result}
@@ -402,9 +407,6 @@ def unarchive_complaint(complaint_id: int, employee=Depends(current_employee), d
     return _set_archived(db, employee, complaint_id, False)
 
 
-from app.models.access import Directorate  # تأكد من الاستيراد في أعلى الملف
-
-
 @router.get("/track/{tracking_code}")
 def track(
     tracking_code: str,
@@ -549,7 +551,7 @@ async def update_status(complaint_id: int, new_status: StatusEnum,
         labels = {"PENDING": "قيد الانتظار", "IN_PROGRESS": "قيد المعالجة",
                   "RESOLVED": "تمت المعالجة", "REJECTED": "مرفوضة"}
         notification = await notify(complaint.citizen, complaint.tracking_code,
-                                    "حالة الشكوى: " + labels[new_status.value])
+                                    "حالة الشكوى: " + labels[new_status.value], kind="status")
     return {"message": "تم حفظ تحديث الشكوى", "new_status": new_status,
             "notification": notification}
 

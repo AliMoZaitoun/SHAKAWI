@@ -14,7 +14,6 @@ class ComplaintService:
     def create_complaint(db: Session, complaint_in: ComplaintCreate) -> Complaint:
         tracking_code = ComplaintService.generate_tracking_code()
         
-        # التأكد من أن كود التتبع فريد
         while db.query(Complaint).filter(Complaint.tracking_code == tracking_code).first():
             tracking_code = ComplaintService.generate_tracking_code()
 
@@ -60,6 +59,7 @@ class ComplaintService:
             sla_duration_minutes=sla_duration_minutes,
             priority=complaint_in.priority,
             is_public=complaint_in.is_public,
+            address=complaint_in.address,
             latitude=complaint_in.latitude,
             longitude=complaint_in.longitude
         )

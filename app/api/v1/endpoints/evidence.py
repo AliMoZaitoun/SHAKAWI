@@ -54,6 +54,7 @@ async def send_request(db, complaint, row):
         "طلب استكمال معلومات أو أدلة:\n" + row.prompt,
         reply_markup={"inline_keyboard": [[{"text": "إرسال الأدلة",
                                            "callback_data": f"evidence_{complaint.id}_{row.id}"}]]},
+                                           kind="evidence"
     )
     row.notification_status = result["status"]
     row.notification_error = None if result["status"] == "sent" else result["message"]
