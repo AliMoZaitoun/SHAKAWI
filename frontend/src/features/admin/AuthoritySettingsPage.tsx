@@ -8,6 +8,7 @@ import { useConfirm } from "../../shared/ui/ConfirmDialog";
 import { hasGlobalPermission } from "../employee/permissions";
 import { AdminAlert, AdminPage, useAdminSave } from "./AdminPage";
 import { ArchiveTab } from "./settings/ArchiveTab";
+import { GlideTabs } from "../../shared/ui/GlideTabs";
 import {
   MIB,
   TAB_LABELS,
@@ -459,7 +460,7 @@ export function AuthoritySettingsPage() {
             <h2 style={{ margin: 0 }}>{authorityName}</h2>
             <button
               type="button"
-              className="btn"
+              className={`btn btn-progress${save.busy ? " is-busy" : ""}`}
               disabled={save.busy || assetBusy || dirtyTabs.length === 0}
               onClick={() => void saveSection("all")}
             >
@@ -470,42 +471,18 @@ export function AuthoritySettingsPage() {
                   : `حفظ جميع التغييرات${dirtyTabs.length ? ` (${dirtyTabs.length})` : ""}`}
             </button>
           </div>
-          <div
-            role="tablist"
-            aria-label={tText("تبويبات إعدادات الهيئة")}
-            className="row"
-            style={{ gap: 8, flexWrap: "wrap", margin: "12px 0" }}
-          >
-            {TAB_LABELS.map((item) => {
-              const isDirty = dirtyTabs.includes(item.id);
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === item.id}
-                  className={tab === item.id ? "btn" : "btn secondary"}
-                  onClick={() => setTab(item.id)}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-                >
-                  {tText(item.label)}
-                  {isDirty && (
-                    <span
-                      aria-label={lang === "en" ? "Unsaved changes" : "تغييرات غير محفوظة"}
-                      style={{
-                        width: 8,
-                        height: 8,
-                        borderRadius: "50%",
-                        background: "#f59e0b",
-                        display: "inline-block",
-                      }}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          <section className="panel" role="tabpanel">
+          <GlideTabs
+            ariaLabel={tText("تبويبات إعدادات الهيئة")}
+            value={tab}
+            onChange={setTab}
+            items={TAB_LABELS.map((item) => ({
+              id: item.id,
+              label: tText(item.label),
+              dirty: dirtyTabs.includes(item.id),
+              dirtyLabel: lang === "en" ? "Unsaved changes" : "تغييرات غير محفوظة",
+            }))}
+          />
+          <section key={tab} className="panel content-reveal" role="tabpanel">
             {tab === "files" && (
               <FilesTab
                 limits={limits}

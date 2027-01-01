@@ -372,7 +372,11 @@ export function AccessPage() {
               onChange={(event) => setCode(event.target.value)}
             />
           </Field>
-          <button className="btn" disabled={busy} style={{ marginTop: 12 }}>
+          <button
+            className={`btn btn-progress${busy ? " is-busy" : ""}`}
+            disabled={busy}
+            style={{ marginTop: 12 }}
+          >
             {tText("عرض")}
           </button>
         </form>
@@ -381,7 +385,7 @@ export function AccessPage() {
             {message}
           </div>
         )}
-        {!citizen && basicRows && list(basicRows)}
+        {!citizen && basicRows && <div className="content-reveal">{list(basicRows)}</div>}
         {loadFailed && (
           <CitizenLoadError message={own.error!.message} onRetry={() => void own.refetch()} />
         )}
@@ -395,7 +399,7 @@ export function AccessPage() {
                 onRetry={() => void complaints.refetch()}
               />
             )}
-            {complaints.data && list(complaints.data)}
+            {complaints.data && <div className="content-reveal">{list(complaints.data)}</div>}
           </>
         )}
       </section>

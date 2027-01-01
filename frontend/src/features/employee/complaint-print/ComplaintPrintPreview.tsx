@@ -1046,7 +1046,7 @@ export function ComplaintPrintPreview({
                   {tText("إغلاق")}
                 </button>
                 <button
-                  className="cpp-print-button"
+                  className={`btn btn-progress${downloadingPdf ? " is-busy" : ""}`}
                   disabled={downloadingPdf || activeSections.length === 0}
                   onClick={() => void handleDownloadPdf()}
                   type="button"

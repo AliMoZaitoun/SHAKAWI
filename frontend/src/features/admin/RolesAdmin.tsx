@@ -8,6 +8,7 @@ import { useConfirm } from "../../shared/ui/ConfirmDialog";
 import { hasGlobalPermission } from "../employee/permissions";
 import { AdminAlert, AdminPage, useAdminSave } from "./AdminPage";
 import { Modal } from "../../shared/ui/Modal";
+import { GlideTabs } from "../../shared/ui/GlideTabs";
 
 type RoleRecord = {
   id: number;
@@ -185,31 +186,15 @@ export function RolesAdmin() {
         </button>
       }
     >
-      <div
-        className="row"
-        role="tablist"
-        aria-label={tText("الأدوار والصلاحيات")}
-        style={{ gap: 8, margin: "14px 0" }}
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "roles"}
-          className={tab === "roles" ? "btn" : "btn secondary"}
-          onClick={() => setTab("roles")}
-        >
-          {tText("الأدوار")}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "permissions"}
-          className={tab === "permissions" ? "btn" : "btn secondary"}
-          onClick={() => setTab("permissions")}
-        >
-          {tText("الصلاحيات المتاحة")}
-        </button>
-      </div>
+      <GlideTabs
+        ariaLabel={tText("الأدوار والصلاحيات")}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: "roles", label: tText("الأدوار") },
+          { id: "permissions", label: tText("الصلاحيات المتاحة") },
+        ]}
+      />
       <AdminAlert text={save.message} isError={save.isError} />
       {roles.isLoading ? (
         <div className="skeleton" />
@@ -218,7 +203,7 @@ export function RolesAdmin() {
           {tText("تعذر تحميل الأدوار")}
         </div>
       ) : tab === "roles" ? (
-        <div className="role-card-grid">
+        <div className="role-card-grid content-reveal">
           {visibleRoles.map((role) => (
             <article
               key={role.id}
@@ -532,20 +517,21 @@ export function RolesAdmin() {
                 {tText("الصلاحيات")} ({draft.permissions.length} / {permissions.data?.length ?? 0})
               </legend>
 
-              <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 10 }}>
-                <Search size={16} className="muted" aria-hidden="true" />
-                <input
-                  type="search"
-                  className="field"
-                  style={{ flex: 1 }}
-                  value={permSearch}
-                  onChange={(event) => setPermSearch(event.target.value)}
-                  placeholder={
-                    lang === "en"
-                      ? "Search permissions by name or code..."
-                      : "ابحث عن صلاحية بالاسم أو الرمز…"
-                  }
-                />
+              <div style={{ marginBottom: 10 }}>
+                <div className={`search-expand${permSearch.trim() ? " has-value" : ""}`}>
+                  <Search size={16} className="search-expand-icon" aria-hidden="true" />
+                  <input
+                    type="search"
+                    className="field"
+                    value={permSearch}
+                    onChange={(event) => setPermSearch(event.target.value)}
+                    placeholder={
+                      lang === "en"
+                        ? "Search permissions by name or code..."
+                        : "ابحث عن صلاحية بالاسم أو الرمز…"
+                    }
+                  />
+                </div>
               </div>
 
               <div

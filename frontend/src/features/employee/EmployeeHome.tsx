@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
 import { api } from "../../shared/api/client";
 import type { Complaint } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
@@ -15,6 +14,7 @@ import {
   type ComplaintFilterValues,
 } from "./ComplaintFilters";
 import { complaintStatusLabel } from "./permissions";
+import { RefreshCw, Search } from "lucide-react";
 
 const PRIORITY_META: Record<string, { label: string; color: string }> = {
   URGENT: { label: "عاجلة", color: "#b91c1c" },
@@ -92,17 +92,21 @@ function ComplaintList() {
   return (
     <>
       <div className="row" style={{ alignItems: "flex-end", gap: 12 }}>
-        <label className="field-label" style={{ flex: 1, margin: 0 }}>
-          {tText("بحث")}
-          <input
-            className="field"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setPage(1);
-            }}
-            placeholder={tText("العنوان أو الرمز أو التصنيف أو الرقم الوطني")}
-          />
+        <label className="field-label" style={{ flex: 1, margin: 0, display: "grid", gap: 6 }}>
+          <span>{tText("بحث")}</span>
+          <div className={`search-expand${search.trim() ? " has-value" : ""}`}>
+            <Search size={16} className="search-expand-icon" aria-hidden="true" />
+            <input
+              type="search"
+              className="field"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+              placeholder={tText("العنوان أو الرمز أو التصنيف أو الرقم الوطني")}
+            />
+          </div>
         </label>
         <button type="button" className="btn secondary" onClick={() => void query.refetch()}>
           <RefreshCw size={15} />
@@ -124,7 +128,7 @@ function ComplaintList() {
       {!rows.length ? (
         <div className="empty">{tText("لا توجد شكاوى في النطاق أو لا تطابق البحث.")}</div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap content-reveal">
           <table>
             <thead>
               <tr>

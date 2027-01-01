@@ -1196,7 +1196,11 @@ export function NewComplaintPage() {
                 <button type="button" className="btn secondary" onClick={() => setStep(1)}>
                   <UiText source="السابق" />
                 </button>
-                <button disabled={busy} className="btn" type="submit">
+                <button
+                  disabled={busy}
+                  className={`btn btn-progress${busy ? " is-busy" : ""}`}
+                  type="submit"
+                >
                   {busy ? <UiText source="جارٍ الإرسال…" /> : <UiText source="إرسال الشكوى" />}{" "}
                   <Upload size={16} />
                 </button>

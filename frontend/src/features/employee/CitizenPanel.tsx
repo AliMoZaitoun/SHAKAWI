@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp } from "lucide-react";
 import { api, authenticatedFetch } from "../../shared/api/client";
 import type { Complaint } from "../../shared/api/types";
 import { useI18n } from "../../shared/i18n/I18n";
 import { complaintStatusLabel } from "./permissions";
 import { useConfirm } from "@/shared/ui/ConfirmDialog";
 import { STATUS_COLORS } from "./ComplaintFilters";
+import { ArrowLeft, ArrowRight, Calendar, ChevronDown, ChevronUp } from "lucide-react";
 
 type Applicant = { first_name: string; last_name: string; phone: string; national_id: string };
 type StaffComplaint = Complaint & {
@@ -158,12 +158,16 @@ export function OtherCitizenComplaintsPanel({ complaint }: { complaint: Complain
   );
   if (!others.length) return null;
   const visibleOthers = showAllOthers ? others : others.slice(0, VISIBLE_LIMIT);
+  const isRtl = lang !== "en";
 
   return (
     <section className="panel">
       <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
         <h3 style={{ margin: 0 }}>
-          {tText("شكاوى أخرى لنفس المواطن")} ({others.length})
+          {tText("شكاوى أخرى لنفس المواطن")}{" "}
+          <span className="muted" style={{ fontWeight: 400 }}>
+            ({others.length})
+          </span>
         </h3>
         <button
           type="button"
@@ -178,29 +182,89 @@ export function OtherCitizenComplaintsPanel({ complaint }: { complaint: Complain
       </div>
 
       {othersOpen && (
-        <div style={{ marginTop: 12 }}>
-          <ul style={{ margin: 0, paddingInlineStart: 18 }}>
-            {visibleOthers.map((item) => (
-              <li key={item.id} style={{ marginBottom: 6 }}>
-                <Link to={`/employee/complaints/${item.id}`}>{item.title}</Link>
-                <li key={item.id} style={{ marginBottom: 8 }}>
-                  <Link to={`/employee/complaints/${item.id}`}>{item.title}</Link>
-                  <span   className="badge"
+        <div style={{ marginTop: 10 }}>
+          {visibleOthers.map((item, idx) => {
+            const accent = STATUS_COLORS[item.status] ?? "#475569";
+            return (
+              <Link
+                key={item.id}
+                to={`/employee/complaints/${item.id}`}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: "10px 4px",
+                  borderBottom: idx < visibleOthers.length - 1 ? "1px solid #eef2f6" : "none",
+                  textDecoration: "none",
+                  color: "inherit",
+                }}
+              >
+                <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
+                  <strong
+                    dir="auto"
                     style={{
-                      marginInlineStart: 8,
-                      background: STATUS_COLORS[item.status] ?? "#475569",
-                      color: "#fff",
-                    }}> {complaintStatusLabel(item.status, lang)}
+                      fontSize: 14,
+                      color: "#0f172a",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {item.title}
+                  </strong>
+                  <span
+                    style={{
+                      fontSize: 12,
+                      color: "#64748b",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                    }}
+                  >
+                    {item.created_at && (
+                      <span>{new Date(item.created_at).toLocaleDateString(lang)}</span>
+                    )}
+                    {item.tracking_code && (
+                      <>
+                        <span>·</span>
+                        <span className="code" dir="ltr" style={{ fontSize: 11 }}>
+                          {item.tracking_code}
+                        </span>
+                      </>
+                    )}
                   </span>
-                </li>
-              </li>
-            ))}
-          </ul>
+                </div>
+
+                <span
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}
+                >
+                  <span
+                    className="badge"
+                    style={{
+                      background: accent,
+                      color: "#fff",
+                      fontSize: 11,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {complaintStatusLabel(item.status, lang)}
+                  </span>
+                  {isRtl ? (
+                    <ArrowLeft size={14} style={{ color: "#94a3b8" }} aria-hidden="true" />
+                  ) : (
+                    <ArrowRight size={14} style={{ color: "#94a3b8" }} aria-hidden="true" />
+                  )}
+                </span>
+              </Link>
+            );
+          })}
+
           {others.length > VISIBLE_LIMIT && (
             <button
               type="button"
               className="btn secondary"
-              style={{ marginTop: 10 }}
+              style={{ marginTop: 4, alignSelf: "flex-start" }}
               onClick={() => setShowAllOthers((value) => !value)}
             >
               {showAllOthers ? tText("عرض أقل") : `${tText("عرض الكل")} (${others.length})`}
