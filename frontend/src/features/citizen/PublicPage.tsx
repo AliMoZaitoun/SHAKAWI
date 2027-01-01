@@ -10,6 +10,7 @@ import { FormField as Field } from "../../shared/ui/FormField";
 import { UiText } from "../../shared/i18n/UiText";
 import { formatDuration } from "../../shared/formatDuration";
 import { CitizenLoadError, PublicPageData, statusText, statusBadgeStyle } from "./shared";
+import { groupByLedgerDate } from "../../shared/ui/ledger";
 
 export function PublicPage() {
   const { lang, tText } = useI18n();
@@ -112,36 +113,67 @@ export function PublicPage() {
           />
         ) : query.data?.items.length ? (
           <>
-            <div className="grid grid-two" style={{ marginTop: 18 }}>
-              {query.data.items.map((item) => (
-                <Link
-                  to={`/public/${item.id}${authorityId ? `?authority_id=${encodeURIComponent(authorityId)}` : ""}`}
-                  className="panel"
-                  key={item.id}
-                >
-                  <div className="row" style={{ justifyContent: "space-between" }}>
-                    <span className="badge" style={statusBadgeStyle(item.status)}>
-                      {statusText(item.status, lang)}
-                    </span>
-                    <span className="muted">
-                      {new Date(item.created_at).toLocaleDateString(lang)}
-                    </span>
-                  </div>
-                  <h2 style={{ marginTop: 12 }}>{item.title}</h2>
-                  <p className="muted">{item.details}</p>
-                  <div className="row">
-                    <span className="badge">{item.category}</span>
-                    {item.complaint_type?.sla_duration_minutes && (
-                      <span className="muted">
-                        {tText("المدة التقديرية")}:{" "}
-                        {formatDuration(item.complaint_type.sla_duration_minutes, lang)}
-                      </span>
-                    )}
-                    <span className="muted">
-                      {tText("معرّف عام")} {item.id}
-                    </span>
-                  </div>
-                </Link>
+            <div className="ledger content-reveal" style={{ marginTop: 18 }}>
+              <div className="ledger-columns-head ledger-public" aria-hidden="true">
+                <span />
+                <span>{tText("الشكوى")}</span>
+                <span>{tText("التصنيف")}</span>
+                <span>{tText("الحالة")}</span>
+                <span>{tText("التاريخ")}</span>
+                <span style={{ textAlign: "end" }}>{tText("إجراء")}</span>
+              </div>
+              {groupByLedgerDate(query.data!.items).map((group) => (
+                <section key={group.key} className="ledger-group">
+                  <header className="ledger-group-header">
+                    <span>{lang === "en" ? group.en : group.ar}</span>
+                    <span className="ledger-group-count">{group.items.length}</span>
+                  </header>
+                  {group.items.map((item) => {
+                    const badgeStyle = statusBadgeStyle(item.status);
+                    const stripeColor =
+                      (badgeStyle as { color?: string; background?: string }).color ??
+                      "var(--brand-primary)";
+                    const detailHref = `/public/${item.id}${authorityId ? `?authority_id=${encodeURIComponent(authorityId)}` : ""}`;
+                    return (
+                      <div key={item.id} className="ledger-row ledger-public">
+                        <span
+                          className="ledger-stripe"
+                          style={{ background: stripeColor }}
+                          aria-hidden="true"
+                        />
+                        <div className="ledger-main">
+                          <Link className="ledger-title" to={detailHref}>
+                            {item.title}
+                          </Link>
+                          {item.details && <span className="ledger-excerpt">{item.details}</span>}
+                          <div className="row" style={{ gap: 8 }}>
+                            <span className="ledger-code">#{item.id}</span>
+                            {item.complaint_type?.sla_duration_minutes && (
+                              <span className="muted" style={{ fontSize: 11.5 }}>
+                                {tText("المدة التقديرية")}:{" "}
+                                {formatDuration(item.complaint_type.sla_duration_minutes, lang)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span className="ledger-cell ledger-cell-category">{item.category}</span>
+                        <span className="ledger-cell ledger-cell-status">
+                          <span className="badge" style={badgeStyle}>
+                            {statusText(item.status, lang)}
+                          </span>
+                        </span>
+                        <span className="ledger-cell muted ledger-cell-date">
+                          {new Date(item.created_at).toLocaleDateString(lang)}
+                        </span>
+                        <div className="ledger-actions">
+                          <Link className="btn secondary" to={detailHref}>
+                            <UiText source="التفاصيل" />
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </section>
               ))}
             </div>
             <div className="row" style={{ justifyContent: "space-between", marginTop: 20 }}>

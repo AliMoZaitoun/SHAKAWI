@@ -20,6 +20,13 @@
   --muted: #687168;
   --line: #e4e7df;
   --surface: var(--brand-card);
+  --rail-bg: var(--brand-card);
+  --rail-ink: var(--brand-dark);
+  --rail-muted: var(--muted);
+  --rail-border: var(--line);
+  --rail-active-bg: color-mix(in srgb, var(--brand-primary) 11%, transparent);
+  --rail-hover-bg: color-mix(in srgb, var(--brand-primary) 6%, transparent);
+  --dock-bg: color-mix(in srgb, var(--brand-card) 88%, transparent);
 }
 * {
   box-sizing: border-box;
@@ -409,6 +416,17 @@ td {
   border-bottom: 1px solid #edf0e9;
   text-align: start;
 }
+td.code {
+  white-space: nowrap;
+}
+
+td:last-child {
+  white-space: nowrap;
+}
+td:last-child .btn + .btn {
+  margin-inline-start: 6px;
+}
+
 tbody tr:hover {
   background: #fbfcf9;
 }
@@ -420,6 +438,7 @@ tbody tr:hover {
   background: #edf1e8;
   color: var(--brand-dark);
   font-size: 11px;
+  white-space: nowrap;
   font-weight: 700;
 }
 .badge.gold {
@@ -721,7 +740,6 @@ tbody tr:hover {
     background-position-x: -200%;
   }
 }
-
 .search-expand {
   position: relative;
   display: inline-flex;
@@ -741,6 +759,129 @@ tbody tr:hover {
 }
 .search-expand .field {
   padding-inline-start: 34px;
+}
+
+.badge {
+  white-space: nowrap;
+}
+
+.mobile-dock {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .mobile-dock {
+    position: fixed;
+    inset-inline: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    z-index: 40;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 2px;
+    padding: 6px;
+    border-radius: 20px;
+    border: 1px solid var(--rail-border);
+    background: var(--dock-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 10px 30px rgba(24, 32, 22, 0.16);
+  }
+  .mobile-dock-pill {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 0;
+    border-radius: 14px;
+    background: var(--rail-active-bg);
+    border: 1px solid color-mix(in srgb, var(--brand-accent) 28%, transparent);
+    pointer-events: none;
+    z-index: 0;
+    transition:
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.16s ease;
+  }
+  .mobile-dock-item {
+    position: relative;
+    z-index: 1;
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--rail-muted);
+    border-radius: 14px;
+    padding: 8px 4px;
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 0.2s ease;
+  }
+  .mobile-dock-item.active {
+    color: var(--rail-ink);
+  }
+}
+
+.citizen-site .citizen-nav {
+  position: relative;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border-radius: 13px;
+  background: var(--rail-hover-bg);
+  border: 1px solid var(--rail-border);
+  overflow: visible;
+  display: flex;
+  width: fit-content;
+  margin-inline: auto;
+  margin-bottom: 12px;
+}
+.citizen-site .citizen-nav-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 9px;
+  background: var(--brand-dark);
+  box-shadow: 0 3px 10px rgba(59, 75, 50, 0.22);
+  pointer-events: none;
+  z-index: 0;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.16s ease;
+}
+.citizen-site .citizen-nav a {
+  position: relative;
+  z-index: 1;
+  padding: 8px 15px;
+  border-radius: 9px;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--rail-muted) !important;
+  font-weight: 700;
+  transition: color 0.2s ease;
+}
+.citizen-site .citizen-nav a:hover:not(.active) {
+  color: var(--rail-ink) !important;
+}
+.citizen-site .citizen-nav a.active {
+  color: #fff !important;
+}
+
+@media (max-width: 760px) {
+  .citizen-site .citizen-nav,
+  .nav.citizen-nav {
+    display: none !important;
+  }
+  .citizen-main {
+    padding-bottom: 92px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

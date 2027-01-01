@@ -1,0 +1,188 @@
+.rail-workspace {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.rail-sidebar {
+  position: sticky;
+  top: 90px;
+  width: 68px;
+  min-height: calc(100dvh - 118px);
+  max-height: calc(100dvh - 110px);
+  border-radius: 18px;
+  background: var(--rail-bg);
+  color: var(--rail-ink);
+  border: 1px solid var(--rail-border);
+  padding: 12px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 6px 22px rgba(40, 49, 40, 0.06);
+  transition: width 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 15;
+}
+.rail-sidebar.expanded {
+  width: 232px;
+}
+.rail-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rail-border);
+  min-width: 0;
+}
+.rail-sidebar:not(.expanded) .rail-top {
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.rail-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--brand-accent) 16%, transparent);
+  color: var(--brand-accent-ink);
+  border: 1px solid color-mix(in srgb, var(--brand-accent) 32%, transparent);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.rail-user-meta {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rail-user-meta small {
+  font-size: 10px;
+  color: var(--rail-muted);
+  font-weight: 700;
+}
+.rail-user-meta strong {
+  font-size: 13px;
+  color: var(--rail-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rail-toggle {
+  appearance: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--rail-border);
+  background: var(--rail-hover-bg);
+  color: var(--rail-ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.18s ease;
+}
+.rail-toggle:hover {
+  background: var(--rail-active-bg);
+}
+.rail-nav {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  overflow-y: auto;
+  overflow-x: visible;
+  scrollbar-width: none;
+  flex: 1;
+  align-content: start;
+}
+.rail-nav::-webkit-scrollbar {
+  display: none;
+}
+.rail-active-pill {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  border-radius: 11px;
+  background: var(--rail-active-bg);
+  border-inline-start: 3px solid var(--brand-accent);
+  pointer-events: none;
+  z-index: 0;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+}
+.rail-link {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 42px;
+  padding-inline: 12px;
+  border-radius: 11px;
+  color: var(--rail-muted);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease;
+}
+.rail-sidebar:not(.expanded) .rail-link {
+  justify-content: center;
+  padding-inline: 0;
+}
+.rail-link:hover {
+  color: var(--rail-ink);
+  background: var(--rail-hover-bg);
+}
+.rail-link.active {
+  color: var(--rail-ink);
+}
+.rail-link-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rail-sidebar:not(.expanded) .rail-link-label {
+  display: none;
+}
+.rail-sidebar:not(.expanded) .rail-link:hover::after {
+  content: attr(data-tooltip);
+  position: fixed;
+  inset-inline-start: 96px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: var(--brand-dark);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 8px 22px rgba(20, 28, 18, 0.22);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 60;
+}
+.rail-logout {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid var(--rail-border);
+  background: transparent;
+  color: #a13d32;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  margin-top: auto;
+  transition: background 0.18s ease;
+}
+.rail-logout:hover {
+  background: color-mix(in srgb, #a13d32 10%, transparent);
+}

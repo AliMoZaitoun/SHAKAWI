@@ -15,6 +15,7 @@ import {
 } from "./ComplaintFilters";
 import { complaintStatusLabel } from "./permissions";
 import { RefreshCw, Search } from "lucide-react";
+import { groupByLedgerDate } from "../../shared/ui/ledger";
 
 const PRIORITY_META: Record<string, { label: string; color: string }> = {
   URGENT: { label: "عاجلة", color: "#b91c1c" },
@@ -94,11 +95,23 @@ function ComplaintList() {
       <div className="row" style={{ alignItems: "flex-end", gap: 12 }}>
         <label className="field-label" style={{ flex: 1, margin: 0, display: "grid", gap: 6 }}>
           <span>{tText("بحث")}</span>
-          <div className={`search-expand${search.trim() ? " has-value" : ""}`}>
-            <Search size={16} className="search-expand-icon" aria-hidden="true" />
+          <div style={{ position: "relative" }}>
+            <Search
+              size={16}
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                insetInlineStart: 12,
+                top: "50%",
+                transform: "translateY(-50%)",
+                color: "var(--muted)",
+                pointerEvents: "none",
+              }}
+            />
             <input
               type="search"
               className="field"
+              style={{ paddingInlineStart: 36 }}
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
@@ -128,82 +141,83 @@ function ComplaintList() {
       {!rows.length ? (
         <div className="empty">{tText("لا توجد شكاوى في النطاق أو لا تطابق البحث.")}</div>
       ) : (
-        <div className="table-wrap content-reveal">
-          <table>
-            <thead>
-              <tr>
-                <th>{tText("الرمز")}</th>
-                <th>{tText("العنوان")}</th>
-                <th>{tText("التصنيف")}</th>
-                <th>{tText("الحالة")}</th>
-                <th>{tText("الأولوية")}</th>
-                <th>{tText("تاريخ الإنشاء")}</th>
-                <th>{tText("إجراء")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((complaint) => {
+        <div className="ledger content-reveal">
+          <div className="ledger-columns-head" aria-hidden="true">
+            <span />
+            <span>{tText("الشكوى والرمز")}</span>
+            <span>{tText("التصنيف")}</span>
+            <span>{tText("الأولوية")}</span>
+            <span>{tText("الحالة")}</span>
+            <span>{tText("التاريخ")}</span>
+            <span style={{ textAlign: "end" }}>{tText("إجراء")}</span>
+          </div>
+          {groupByLedgerDate(rows).map((group) => (
+            <section key={group.key} className="ledger-group">
+              <header className="ledger-group-header">
+                <span>{lang === "en" ? group.en : group.ar}</span>
+                <span className="ledger-group-count">{group.items.length}</span>
+              </header>
+              {group.items.map((complaint) => {
                 const isArchived = Boolean(
                   (complaint as Complaint & { is_archived?: boolean }).is_archived,
                 );
                 const canArchive =
                   complaint.status === "RESOLVED" || complaint.status === "REJECTED";
+                const statusColor = STATUS_COLORS[complaint.status] ?? "#475569";
                 const priorityMeta = PRIORITY_META[complaint.priority] ?? {
                   label: complaint.priority,
                   color: "#475569",
                 };
 
                 return (
-                  <tr key={complaint.id}>
-                    <td className="code">{complaint.tracking_code}</td>
-                    <td>
-                      <Link to={`/employee/complaints/${complaint.id}`}>
-                        <b>{complaint.title}</b>
+                  <div key={complaint.id} className="ledger-row">
+                    <span
+                      className="ledger-stripe"
+                      style={{ background: statusColor }}
+                      aria-hidden="true"
+                    />
+                    <div className="ledger-main">
+                      <Link className="ledger-title" to={`/employee/complaints/${complaint.id}`}>
+                        {complaint.title}
                       </Link>
-                    </td>
-                    <td>{complaint.category}</td>
-                    <td>
+                      <span className="ledger-code">{complaint.tracking_code}</span>
+                    </div>
+                    <span className="ledger-cell ledger-cell-category">{complaint.category}</span>
+                    <span className="ledger-cell ledger-cell-priority">
                       <span
-                        className="badge"
-                        style={{
-                          background: STATUS_COLORS[complaint.status] ?? "#475569",
-                          color: "#fff",
-                        }}
-                      >
+                        className="ledger-priority-dot"
+                        style={{ background: priorityMeta.color }}
+                        aria-hidden="true"
+                      />
+                      {tText(priorityMeta.label)}
+                    </span>
+                    <span className="ledger-cell ledger-cell-status">
+                      <span className="badge" style={{ background: statusColor, color: "#fff" }}>
                         {complaintStatusLabel(complaint.status, lang)}
                       </span>
-                    </td>
-                    <td>
-                      <span
-                        className="badge"
-                        style={{
-                          background: priorityMeta.color,
-                          color: "#fff",
-                        }}
-                      >
-                        {tText(priorityMeta.label)}
-                      </span>
-                    </td>
-                    <td>{new Date(complaint.created_at).toLocaleDateString(lang)}</td>
-                    <td>
+                    </span>
+                    <span className="ledger-cell muted ledger-cell-date">
+                      {new Date(complaint.created_at).toLocaleDateString(lang)}
+                    </span>
+                    <div className="ledger-actions">
                       <Link className="btn secondary" to={`/employee/complaints/${complaint.id}`}>
                         <UiText source="فتح التفاصيل" />
                       </Link>
                       {(isArchived || canArchive) && (
                         <button
                           type="button"
-                          className="btn secondary"
+                          className="btn ghost"
                           onClick={() => void toggleArchive(complaint)}
                         >
                           {isArchived ? tText("استعادة") : tText("أرشفة")}
                         </button>
                       )}
-                    </td>
-                  </tr>
+                    </div>
+                  </div>
                 );
               })}
-            </tbody>
-          </table>
+            </section>
+          ))}
         </div>
       )}
       <div className="row" style={{ justifyContent: "center", gap: 12, marginTop: 12 }}>
