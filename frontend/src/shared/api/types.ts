@@ -188,6 +188,9 @@ export interface Complaint {
   directorate_id: number;
   title: string;
   details: string;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   category: string;
   complaint_type?: ComplaintType | null;
   is_public: boolean;
@@ -209,12 +212,13 @@ export interface ComplaintInput {
   directorate_id: number;
   title: string;
   details: string;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   complaint_type_id?: number;
   category?: string;
   priority?: Priority;
   is_public: boolean;
-  latitude?: number;
-  longitude?: number;
 }
 export interface ProcessingInput {
   progress?: number;

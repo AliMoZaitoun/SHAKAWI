@@ -142,8 +142,19 @@ async def validate_files(files, db, directorate_id=None, identity_only=False):
             name = file.filename or "attachment"
             if len(name) > 120 or "/" in name or "\\" in name or any(ord(c) < 32 for c in name):
                 raise HTTPException(422, "Invalid file name")
-            mime = file.content_type or ""
+            mime = (file.content_type or "").split(";", 1)[0].strip().lower()
+            mime_aliases = {
+                "image/x-png": "image/png",
+                "image/jpg": "image/jpeg",
+                "image/pjpeg": "image/jpeg",
+            }
+            mime = mime_aliases.get(mime, mime)
             allowed = IMAGE_TYPES if identity_only else ALLOWED_TYPES
+            extension = Path(name).suffix.lower()
+            if mime in ("", "application/octet-stream"):
+                ext_to_mime = {v: k for k, v in allowed.items()}
+                ext_to_mime.update({".jpeg": "image/jpeg", ".jfif": "image/jpeg"})
+                mime = ext_to_mime.get(extension, mime)
             if mime not in allowed:
                 raise HTTPException(415, "Only supported images, audio, video and document formats are accepted")
             suffix = allowed[mime]

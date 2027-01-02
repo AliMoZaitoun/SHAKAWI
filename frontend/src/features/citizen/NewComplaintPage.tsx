@@ -103,9 +103,12 @@ export function NewComplaintPage() {
       national_id: saved?.national_id ?? "",
       title: "",
       details: "",
+      address: "",
+      latitude: null as number | null,
+      longitude: null as number | null,
       complaint_type_id: "",
       directorate_id: "",
-      is_public: true,
+      is_public: false,
     };
   });
   const { confirm, alert } = useConfirm();
@@ -141,6 +144,30 @@ export function NewComplaintPage() {
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [createdId, setCreatedId] = useState<number | null>(null);
+  const [locBusy, setLocBusy] = useState(false);
+
+  function pickGpsLocation() {
+    if (!navigator.geolocation) {
+      setError(tText("المتصفح لا يدعم تحديد الموقع."));
+      return;
+    }
+    setLocBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setForm((prev) => ({
+          ...prev,
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        }));
+        setLocBusy(false);
+      },
+      () => {
+        setError(tText("تعذر الحصول على الموقع. يرجى السماح بالوصول أو كتابة العنوان يدوياً."));
+        setLocBusy(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  }
 
   const clearFieldError = (name: string) => {
     setFieldErrors((previous) => {
@@ -464,6 +491,9 @@ export function NewComplaintPage() {
             directorate_id: Number(form.directorate_id),
             title: form.title.trim(),
             details: form.details.trim(),
+            address: form.address.trim() || undefined,
+            latitude: form.latitude ?? undefined,
+            longitude: form.longitude ?? undefined,
             complaint_type_id: Number(form.complaint_type_id),
             is_public: form.is_public,
           } satisfies ComplaintInput,
@@ -578,13 +608,14 @@ export function NewComplaintPage() {
         <p className="muted" style={{ marginTop: 20 }}>
           <UiText source="برقمك الوطني ترى قائمة شكاويك وحالاتها. وبعد أن يتأكد الموظف من هويتك، يفتح لك رقمك الوطني مع هذا الرمز تفاصيل كل شكاويك." />
         </p>
-        <Link className="btn secondary" to="/access">
-          <UiText source="عرض شكاواي" />
-        </Link>
-
-        <button className="btn secondary" type="button" onClick={startNewComplaint}>
-          <UiText source="تقديم شكوى جديدة" />
-        </button>
+        <div className="row" style={{ gap: 10 }}>
+          <Link className="btn secondary" to="/access">
+            <UiText source="عرض شكاواي" />
+          </Link>
+          <button className="btn secondary" type="button" onClick={startNewComplaint}>
+            <UiText source="تقديم شكوى جديدة" />
+          </button>
+        </div>
       </div>
     );
   }
@@ -1034,6 +1065,69 @@ export function NewComplaintPage() {
                     </div>
                   );
                 })()}
+              </Field>
+              <Field label="الموقع (اختياري)" full>
+                <div className="row" style={{ gap: 8, alignItems: "center" }}>
+                  <input
+                    className="field"
+                    style={{ flex: 1, minWidth: 200 }}
+                    value={form.address}
+                    onChange={(event) =>
+                      setForm((prev) => ({ ...prev, address: event.target.value }))
+                    }
+                    placeholder={tText("مثال: الحي، الشارع، أو معلم قريب")}
+                  />
+                  <button
+                    type="button"
+                    className={`btn secondary btn-progress${locBusy ? " is-busy" : ""}`}
+                    disabled={locBusy}
+                    onClick={pickGpsLocation}
+                  >
+                    {form.latitude != null
+                      ? tText("تم تحديد الموقع ✓")
+                      : tText("تحديد موقعي (GPS)")}
+                  </button>
+                </div>
+                {form.latitude != null && form.longitude != null && (
+                  <div
+                    className="row"
+                    style={{
+                      marginTop: 8,
+                      padding: "7px 10px",
+                      borderRadius: 9,
+                      background: "#eef6eb",
+                      border: "1px solid #cfe2c8",
+                      color: "#31552b",
+                      fontSize: 12.5,
+                      justifyContent: "space-between",
+                      gap: 8,
+                    }}
+                  >
+                    <span dir="ltr">
+                      {form.latitude.toFixed(5)}, {form.longitude.toFixed(5)}
+                    </span>
+                    <div className="row" style={{ gap: 10 }}>
+                      <a
+                        href={`https://maps.google.com/?q=${form.latitude},${form.longitude}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ textDecoration: "underline", fontWeight: 700 }}
+                      >
+                        {tText("فتح على الخريطة")}
+                      </a>
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        style={{ padding: "2px 8px", fontSize: 12 }}
+                        onClick={() =>
+                          setForm((prev) => ({ ...prev, latitude: null, longitude: null }))
+                        }
+                      >
+                        {tText("إزالة")}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </Field>
               <Field label="التفاصيل" full>
                 <textarea

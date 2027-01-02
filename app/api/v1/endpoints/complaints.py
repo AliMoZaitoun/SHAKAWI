@@ -21,7 +21,7 @@ from app.services.public_review import ACTION_LABELS, review_data
 from app.models.user import Citizen
 from app.schemas.complaint import ComplaintCreate, NoteCreate, ProcessingUpdate
 from app.services.complaint_service import ComplaintService
-from app.services.notifications import MESSAGES, notify, notify_note
+from app.services.notifications import MESSAGES, notify, notify_file, notify_note
 from app.services.uploads import UPLOAD_DIR, save_upload
 from app.services.access import has_permission, scope_query
 from app.models.access import Directorate
@@ -29,6 +29,7 @@ from app.services.access_admin import directorate_or_422
 from app.models.foundations import StoredFile, ComplaintFile, CitizenFile
 from app.services.file_catalog import protected_path
 from app.services.complaint_types import complaint_category_label, complaint_snapshot_data
+
 
 router = APIRouter()
 
@@ -491,7 +492,9 @@ async def upload_attachment(
     attachable_type = "complaint_resolution" if purpose == "resolution" else "complaint"
     item = Attachment(file_path=path, file_type=file.content_type or "unknown",
                       attachable_type=attachable_type, attachable_id=complaint_id)
-    item._original_name = Path((file.filename or Path(path).name).replace("\\", "/")).name
+
+    original_name = Path((file.filename or Path(path).name).replace("\\", "/")).name
+    item._original_name = original_name
     db.add(item)
     try:
         db.commit()
@@ -500,6 +503,14 @@ async def upload_attachment(
         Path(path).unlink(missing_ok=True)
         raise
     db.refresh(item)
+    if purpose == "resolution":
+        await notify_file(
+            complaint.citizen,
+            complaint.tracking_code,
+            path,
+            caption=f"مرفق معالجة: {original_name}",
+            filename=original_name,
+        )
     link = db.query(ComplaintFile).filter_by(legacy_attachment_id=item.id).one()
     return {"id": item.id, "file_id": link.file_id, "file_path": path,
             "is_resolution": purpose == "resolution",
@@ -517,6 +528,7 @@ async def update_status(complaint_id: int, new_status: StatusEnum,
     if data.admin_notes.strip():
         authorize_complaint(employee, complaint, "complaints.notes.create")
     old_status = complaint.status
+    old_progress = complaint.progress
     db.info["history_reason"] = data.reason
     if new_status != StatusEnum.RESOLVED and data.progress == 100:
         raise HTTPException(422, "نسبة 100٪ مخصصة للشكاوى المحلولة فقط")
@@ -532,7 +544,6 @@ async def update_status(complaint_id: int, new_status: StatusEnum,
         complaint.progress = 100
     elif complaint.progress == 100:
         complaint.progress = 0
-    # Resolution details belong to resolved (100%) complaints only.
     if data.resolution_report is not None and new_status == StatusEnum.RESOLVED:
         complaint.resolution_report = data.resolution_report
     if data.priority is not None:
@@ -542,16 +553,28 @@ async def update_status(complaint_id: int, new_status: StatusEnum,
         note = ComplaintNote(complaint_id=complaint.id, author_id=employee.id,
                              note=data.admin_notes.strip(), is_internal=False)
         db.add(note)
-    # Commit the complaint and note together before any external network request.
     db.commit()
     notification = {"status": "not_requested", "message": MESSAGES["not_requested"]}
     if note:
         notification = await notify_note(db, complaint, note)
-    elif old_status != new_status:
-        labels = {"PENDING": "قيد الانتظار", "IN_PROGRESS": "قيد المعالجة",
-                  "RESOLVED": "تمت المعالجة", "REJECTED": "مرفوضة"}
-        notification = await notify(complaint.citizen, complaint.tracking_code,
-                                    "حالة الشكوى: " + labels[new_status.value], kind="status")
+    elif old_status != new_status or old_progress != complaint.progress:
+        labels = {
+            "PENDING": "قيد الانتظار",
+            "IN_PROGRESS": "قيد المعالجة",
+            "RESOLVED": "تمت المعالجة",
+            "REJECTED": "مرفوضة",
+        }
+        parts = [f"حالة الشكوى: {labels[new_status.value]}"]
+        if old_progress != complaint.progress or new_status != StatusEnum.PENDING:
+            parts.append(f"نسبة الإنجاز: {complaint.progress}%")
+        if new_status == StatusEnum.RESOLVED and (complaint.resolution_report or "").strip():
+            parts.append(f"\nتقرير المعالجة:\n{complaint.resolution_report.strip()}")
+        notification = await notify(
+            complaint.citizen,
+            complaint.tracking_code,
+            "\n".join(parts),
+            kind="resolution" if new_status == StatusEnum.RESOLVED else "status",
+        )
     return {"message": "تم حفظ تحديث الشكوى", "new_status": new_status,
             "notification": notification}
 

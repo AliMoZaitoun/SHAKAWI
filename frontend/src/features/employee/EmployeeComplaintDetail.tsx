@@ -1,7 +1,18 @@
 import { useState, useMemo, useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronUp, Paperclip, X, Check, Copy, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Paperclip,
+  X,
+  Check,
+  Copy,
+  Trash2,
+  MapPin,
+  ExternalLink,
+} from "lucide-react";
 import { useConfirm } from "@/shared/ui/ConfirmDialog";
 import { api } from "../../shared/api/client";
 import { useResource, useSession } from "../../shared/api/hooks";
@@ -22,6 +33,7 @@ import { StaffGate } from "./StaffGate";
 import { STATUS_COLORS } from "./ComplaintFilters";
 import { complaintStatusLabel, hasGlobalPermission, hasPermission } from "./permissions";
 import { ComplaintPrintPreview } from "./complaint-print/ComplaintPrintPreview";
+import { prepareUploadFile } from "../../shared/files/compressFile";
 
 const STATUSES = ["PENDING", "IN_PROGRESS", "RESOLVED", "REJECTED"];
 const PRIORITIES: [string, string][] = [
@@ -135,6 +147,10 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
 
   const complaint = complaintQuery.data;
   const currentDirectorateId = complaint?.directorate_id;
+
+  const loc = complaint;
+  const hasGps = loc?.latitude != null && loc?.longitude != null;
+  const mapUrl = hasGps ? `https://maps.google.com/?q=${loc.latitude},${loc.longitude}` : "";
 
   const hasTransferTargets = useMemo(() => {
     if (!currentDirectorateId) return false;
@@ -257,7 +273,8 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
   async function uploadResolutionFiles(complaintId: string) {
     for (const file of resolutionFiles) {
       const formData = new FormData();
-      formData.append("file", file);
+      const readyFile = await prepareUploadFile(file);
+      formData.append("file", readyFile);
       await api(`/complaints/${complaintId}/attachments/?purpose=resolution`, {
         method: "POST",
         body: formData,
@@ -284,22 +301,20 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
 
   const { confirm } = useConfirm();
 
-async function deleteResolutionAttachment(attachmentId: number, fileName?: string) {
-  const ok = await confirm({
-    variant: "danger",
-    title: lang === "en" ? "Delete attachment" : "حذف مرفق الحل",
-    message:
-      lang === "en"
-        ? `Are you sure you want to remove "${fileName || "this file"}"?`
-        : `هل أنت متأكد من إزالة «${fileName || "هذا الملف"}» من مرفقات الحل؟`,
-    confirmText: lang === "en" ? "Delete" : "حذف",
-    cancelText: lang === "en" ? "Cancel" : "إلغاء",
-  });
-  if (!ok) return;
-  await mutate(() =>
-    api(`/complaints/${id}/attachments/${attachmentId}`, { method: "DELETE" }),
-  );
-}
+  async function deleteResolutionAttachment(attachmentId: number, fileName?: string) {
+    const ok = await confirm({
+      variant: "danger",
+      title: lang === "en" ? "Delete attachment" : "حذف مرفق الحل",
+      message:
+        lang === "en"
+          ? `Are you sure you want to remove "${fileName || "this file"}"?`
+          : `هل أنت متأكد من إزالة «${fileName || "هذا الملف"}» من مرفقات الحل؟`,
+      confirmText: lang === "en" ? "Delete" : "حذف",
+      cancelText: lang === "en" ? "Cancel" : "إلغاء",
+    });
+    if (!ok) return;
+    await mutate(() => api(`/complaints/${id}/attachments/${attachmentId}`, { method: "DELETE" }));
+  }
   async function mutate(action: () => Promise<unknown>, done?: () => void) {
     setBusy(true);
     setMessage("");
@@ -389,6 +404,44 @@ async function deleteResolutionAttachment(attachmentId: number, fileName?: strin
             </div>
             <h1>{complaint.title}</h1>
             <p className="muted">{complaint.details}</p>
+            {(loc?.address || hasGps) && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: 10,
+                  padding: "10px 12px",
+                  margin: "12px 0",
+                  borderRadius: 10,
+                  background: "#f4f6f0",
+                  border: "1px solid var(--line)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                  <MapPin size={16} style={{ color: "var(--brand-accent-ink)", flexShrink: 0 }} />
+                  <span
+                    dir={loc.address ? "auto" : "ltr"}
+                    style={{ fontSize: 13.5, color: "var(--brand-dark)", overflowWrap: "anywhere" }}
+                  >
+                    {loc.address || `${loc.latitude!.toFixed(5)}, ${loc.longitude!.toFixed(5)}`}
+                  </span>
+                </div>
+                {hasGps && (
+                  <a
+                    href={mapUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn secondary"
+                    style={{ padding: "6px 10px", fontSize: 12, whiteSpace: "nowrap" }}
+                  >
+                    <ExternalLink size={14} />
+                    {tText("فتح على الخريطة")}
+                  </a>
+                )}
+              </div>
+            )}
             <div className="row">
               <span className="badge">{tText(complaint.category)}</span>
               <span className="badge">

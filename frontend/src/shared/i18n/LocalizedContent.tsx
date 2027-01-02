@@ -906,6 +906,14 @@ export const english: Record<string, string> = {
   الخلفية: "Background",
   البطاقات: "Cards",
 
+  "مثال: الحي، الشارع، أو معلم قريب": "Example: neighborhood, street, or nearby landmark",
+  "تحديد موقعي (GPS)": "Use my location (GPS)",
+  "تم تحديد الموقع ✓": "Location captured ✓",
+  "المتصفح لا يدعم تحديد الموقع.": "Your browser does not support geolocation.",
+  "تعذر الحصول على الموقع. يرجى السماح بالوصول أو كتابة العنوان يدوياً.":
+    "Could not get your location. Please allow access or enter the address manually.",
+  "فتح على الخريطة": "Open on map",
+
   "جارٍ التحقق من البيانات…": "Validating details…",
   "جارٍ حفظ بيانات المواطن…": "Saving citizen details…",
   "جارٍ رفع صورة الهوية…": "Uploading ID photo…",
@@ -1097,44 +1105,50 @@ export const english: Record<string, string> = {
 
   "راجع سجل التدقيق لمعرفة نوع الإجراء وتوقيته والهدف الذي تأثر به؛ لا يحتوي السجل على كلمات المرور أو أسرار الجلسات.":
     "Review the audit log to see the action type, timestamp, and affected target; it never contains passwords or session secrets.",
-    
+
   "الانتقال إلى شكوى أخرى": "Switch to another complaint",
   "العودة إلى السجل": "Back to register",
   "تمت المعالجة في:": "Resolved on:",
   "المدة المستغرقة:": "Duration:",
-  "تحقق آلي: الاسم والكنية والرقم الوطني تطابق صورة الهوية": "Automated check: name, surname, and national ID match the ID image",
+  "تحقق آلي: الاسم والكنية والرقم الوطني تطابق صورة الهوية":
+    "Automated check: name, surname, and national ID match the ID image",
   "تحتاج مراجعة هوية المواطن:": "Citizen identity requires review:",
   "لم يُجرَ تحقق آلي:": "Automated check was not performed:",
-  "الفحص الآلي مساعد فقط ولا يثبت أصالة البطاقة.": "Automated verification is assistive only and does not prove card authenticity.",
+  "الفحص الآلي مساعد فقط ولا يثبت أصالة البطاقة.":
+    "Automated verification is assistive only and does not prove card authenticity.",
   "تحديث الشكوى": "Update complaint",
   "نسبة التقدم:": "Progress:",
   "حفظ التحديث": "Save update",
   "المرفق غير متاح": "Attachment unavailable",
-  "الملاحظة": "Note",
+  الملاحظة: "Note",
   "داخلية للموظفين": "Internal (staff only)",
   "للمواطن صاحب الشكوى": "Complaint owner (citizen)",
-  "إضافة": "Add",
+  إضافة: "Add",
   "تنتهي خلال 3 أيام": "Expires within 3 days",
   "تنتهي خلال أسبوع": "Expires within a week",
   "تنتهي خلال شهر": "Expires within a month",
   "تنتهي بعد أكثر من شهر": "Expires in more than a month",
   "هيئات بلا مهلة": "Authorities without deadline",
-  "منتهية": "Expired",
-  "كل أنواع الكيانات":"All Objects",
-  "اختر الدور":"Select Role",
-  "الأدوار الرئيسية ثابتة، ويمكن إنشاء أدوار مخصصة بصلاحيات النظام المتاحة.": "Core roles are fixed, and custom roles can be created with the available system permissions.",
+  منتهية: "Expired",
+  "كل أنواع الكيانات": "All Objects",
+  "اختر الدور": "Select Role",
+  "الأدوار الرئيسية ثابتة، ويمكن إنشاء أدوار مخصصة بصلاحيات النظام المتاحة.":
+    "Core roles are fixed, and custom roles can be created with the available system permissions.",
   "دور نظام": "System role",
   "الصلاحيات المتاحة": "Available permissions",
-  "المستخدمون": "Users",
+  المستخدمون: "Users",
   "إضافة دور مخصص": "Add custom role",
   "اسم الدور": "Role name",
   "رمز الدور": "Role code",
-  "إذا كان حسابك مربوطًا بتيليغرام، اكتب رقمك الوطني ثم ادخل من خلال البوت.": "If your account is linked to Telegram, enter your national ID and sign in through the bot.",
-  "أدخل رقمك الوطني لعرض شكاويك وحالاتها. لعرض التفاصيل أضف رمز متابعة أي شكوى تم التأكد من هويتها": "Enter your national ID to view your complaints and their statuses. To view details, add the tracking code of any identity-verified complaint.",
+  "إذا كان حسابك مربوطًا بتيليغرام، اكتب رقمك الوطني ثم ادخل من خلال البوت.":
+    "If your account is linked to Telegram, enter your national ID and sign in through the bot.",
+  "أدخل رقمك الوطني لعرض شكاويك وحالاتها. لعرض التفاصيل أضف رمز متابعة أي شكوى تم التأكد من هويتها":
+    "Enter your national ID to view your complaints and their statuses. To view details, add the tracking code of any identity-verified complaint.",
   "رمز المتابعة (اختياري)": "Tracking code (optional)",
   "تيليغرام (اختياري)": "Telegram (optional)",
-  "أدخل رقمك الوطني لعرض شكاويك وحالاتها. لعرض التفاصيل أضف رمز متابعة أي شكوى تم التأكد من هويتها.": "Enter your national ID to view your complaints and their statuses. To view details, add the tracking code of any identity-verified complaint.",
-  "شكاواي": "My complaints",
+  "أدخل رقمك الوطني لعرض شكاويك وحالاتها. لعرض التفاصيل أضف رمز متابعة أي شكوى تم التأكد من هويتها.":
+    "Enter your national ID to view your complaints and their statuses. To view details, add the tracking code of any identity-verified complaint.",
+  شكاواي: "My complaints",
   "الدخول عبر تيليغرام": "Sign in with Telegram",
   "تعذر عرض صورة الهوية.": "Failed to display the ID image.",
   "هل الاسم والرقم الوطني على الصورة مطابقان؟": "Do the name and national ID on the image match?",
@@ -1145,7 +1159,7 @@ export const english: Record<string, string> = {
   "شكاوى أخرى لنفس المواطن": "Other complaints by the same citizen",
   "الملفات التالية تتجاوز الحجم المسموح": "The following files exceed the allowed size",
   "إرفاق تقرير": "Attach report",
-  "بواسطة": "by",
+  بواسطة: "by",
   "لا توجد مرفقات للشكوى.": "No complaint attachments.",
   "مرفقات الحل": "Resolution attachments",
   "لا توجد مرفقات حل بعد.": "No resolution attachments yet.",
@@ -1155,10 +1169,12 @@ export const english: Record<string, string> = {
   "لصق الرمز": "Paste code",
   "رفع ملف الرمز (.txt)": "Upload code file (.txt)",
   "الحافظة فارغة. انسخ رمز المتابعة أولاً.": "Clipboard is empty. Copy the tracking code first.",
-  "تعذر اللصق تلقائيًا. اضغط داخل الحقل ثم اختر «لصق».": "Could not paste automatically. Tap inside the field and choose Paste.",
-  "الملف المختار كبير جدًا. اختر ملف رمز المتابعة النصي (.txt).": "The selected file is too large. Please choose the tracking code text file (.txt).",
+  "تعذر اللصق تلقائيًا. اضغط داخل الحقل ثم اختر «لصق».":
+    "Could not paste automatically. Tap inside the field and choose Paste.",
+  "الملف المختار كبير جدًا. اختر ملف رمز المتابعة النصي (.txt).":
+    "The selected file is too large. Please choose the tracking code text file (.txt).",
   "لم يُعثر على رمز متابعة صالح داخل الملف.": "No valid tracking code was found in the file.",
-  "تعذر قراءة الملف المختار.": "Could not read the selected file."
+  "تعذر قراءة الملف المختار.": "Could not read the selected file.",
 };
 
 export function translateUiText(source: string, language: "ar" | "en") {
