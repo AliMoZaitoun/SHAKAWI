@@ -151,21 +151,34 @@ async def validate_files(files, db, directorate_id=None, identity_only=False):
             mime = mime_aliases.get(mime, mime)
             allowed = IMAGE_TYPES if identity_only else ALLOWED_TYPES
             extension = Path(name).suffix.lower()
-            if mime in ("", "application/octet-stream"):
-                ext_to_mime = {v: k for k, v in allowed.items()}
-                ext_to_mime.update({".jpeg": "image/jpeg", ".jfif": "image/jpeg"})
-                mime = ext_to_mime.get(extension, mime)
-            if mime not in allowed:
-                raise HTTPException(415, "Only supported images, audio, video and document formats are accepted")
-            suffix = allowed[mime]
-            extension = Path(name).suffix.lower()
-            if extension != suffix and not (mime == "image/jpeg" and extension in {".jpeg", ".jfif"}):
-                raise HTTPException(415, "File extension does not match its MIME type")
             raw = await file.read(HARD_MAX_BYTES + 1)
             if not raw:
                 raise HTTPException(413, f"{name}: empty file")
             if len(raw) > HARD_MAX_BYTES:
                 raise HTTPException(413, f"{name}: exceeds system maximum ({format_file_limit(HARD_MAX_BYTES)})")
+            inferred_from_magic = False
+            if mime in ("", "application/octet-stream"):
+                ext_to_mime = {v: k for k, v in allowed.items()}
+                ext_to_mime.update({".jpeg": "image/jpeg", ".jfif": "image/jpeg"})
+                if extension in ext_to_mime:
+                    mime = ext_to_mime[extension]
+                elif not extension:
+                    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+                        mime = "image/png"
+                    elif raw.startswith(b"\xff\xd8\xff"):
+                        mime = "image/jpeg"
+                    elif len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+                        mime = "image/webp"
+                    elif not identity_only and raw.startswith(b"%PDF-"):
+                        mime = "application/pdf"
+                    inferred_from_magic = mime in allowed
+            if mime not in allowed:
+                raise HTTPException(415, "Only supported images, audio, video and document formats are accepted")
+            suffix = allowed[mime]
+            if not inferred_from_magic and extension != suffix and not (mime == "image/jpeg" and extension in {".jpeg", ".jfif"}):
+                raise HTTPException(415, "File extension does not match its MIME type")
+            if inferred_from_magic and not extension:
+                name = f"{name}{suffix}"
             limit = max_upload_bytes(db, mime, directorate_id=directorate_id)
             if len(raw) > limit:
                 raise HTTPException(413, f"{name}: exceeds this authority's limit ({format_file_limit(limit)})")

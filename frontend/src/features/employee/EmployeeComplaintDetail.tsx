@@ -94,6 +94,7 @@ function ComplaintSwitcher({ id }: { id: string }) {
 
 function ComplaintDetail({ id, session }: { id: string; session?: SessionEmployee }) {
   const { lang, tText } = useI18n();
+  const { confirm } = useConfirm();
   const cache = useQueryClient();
   const resolutionFileInputRef = useRef<HTMLInputElement>(null);
   const complaintQuery = useQuery({
@@ -172,7 +173,6 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
       created_at?: string | null;
     };
 
-    // يفضّل resolved_at لو موجود، وإلا آخر حدث في السجل، وإلا updated_at
     const resolvedFromHistory = [...historyItems]
       .reverse()
       .find((ev) => /RESOLVED|تمت المعالجة|محلول/i.test(ev.event))?.created_at;
@@ -298,8 +298,6 @@ function ComplaintDetail({ id, session }: { id: string; session?: SessionEmploye
             : f.status,
     }));
   }
-
-  const { confirm } = useConfirm();
 
   async function deleteResolutionAttachment(attachmentId: number, fileName?: string) {
     const ok = await confirm({
